@@ -59,7 +59,7 @@ class Comnpay extends PaymentModule
     {
         $this->name = 'comnpay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.7.3';
+        $this->version = '0.7.4';
         $this->author = 'Afone Paiement';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -375,7 +375,17 @@ class Comnpay extends PaymentModule
     /** URL de notification transmise à ComNpay. */
     public function ipnUrl(): string
     {
-        return $this->context->link->getModuleLink($this->name, 'ipn', [], true);
+        $url = $this->context->link->getModuleLink($this->name, 'ipn', [], true);
+
+        // En homologation, une adresse publique peut remplacer le domaine de la boutique.
+        $base = $this->settings()->ipnPublicBaseUrl();
+        if ($base === '') {
+            return $url;
+        }
+
+        $query = (string) parse_url($url, PHP_URL_QUERY);
+
+        return $base . (string) parse_url($url, PHP_URL_PATH) . ($query !== '' ? '?' . $query : '');
     }
 
     public function ipnProcessor(): IpnProcessor
@@ -564,6 +574,13 @@ class Comnpay extends PaymentModule
             $output .= $this->displayWarning($this->l('Notification (IPN) simulation is on: in the test environment, orders are validated when the customer returns, without confirmation from ComNpay.'));
         }
 
+        if ($settings->ipnPublicBaseUrl() !== '') {
+            $output .= $this->displayWarning(sprintf(
+                $this->l('A public notification URL is set: in the test environment, ComNpay is asked to notify %s instead of the shop domain.'),
+                $settings->ipnPublicBaseUrl()
+            ));
+        }
+
         $this->context->smarty->assign([
             'comnpay_ipn_url' => $this->ipnUrl(),
             'comnpay_cron_url' => $this->cronUrl(),
@@ -605,6 +622,11 @@ class Comnpay extends PaymentModule
             if ($url !== '' && !Validate::isAbsoluteUrl($url)) {
                 $errors[] = $this->l('One of the URLs entered is invalid.');
             }
+        }
+
+        $ipnPublicUrl = Settings::normalizePublicBaseUrl((string) Tools::getValue(Settings::KEY_IPN_PUBLIC_URL));
+        if ($ipnPublicUrl === null) {
+            $errors[] = $this->l('The public notification URL must start with https:// and contain only a domain, for example https://example.trycloudflare.com.');
         }
 
         if (!Validate::isLoadedObject(new OrderState((int) Tools::getValue(Settings::KEY_OS_PAID)))) {
@@ -685,6 +707,7 @@ class Comnpay extends PaymentModule
             Settings::KEY_SIMULATE_IPN,
             (int) ($env === Settings::ENV_HOMOLOGATION && Tools::getValue(Settings::KEY_SIMULATE_IPN))
         );
+        Configuration::updateValue(Settings::KEY_IPN_PUBLIC_URL, (string) $ipnPublicUrl);
         Configuration::updateValue(Settings::KEY_LOG_LEVEL, $level);
         Configuration::updateValue(Settings::KEY_LOG_RETENTION, (int) $retention);
 
@@ -904,6 +927,12 @@ class Comnpay extends PaymentModule
                             ['id' => 'comnpay_simulate_ipn_on', 'value' => 1, 'label' => $this->l('Yes')],
                             ['id' => 'comnpay_simulate_ipn_off', 'value' => 0, 'label' => $this->l('No')],
                         ],
+                    ],
+                    [
+                        'type' => 'text',
+                        'label' => $this->l('Public notification URL (IPN)'),
+                        'name' => Settings::KEY_IPN_PUBLIC_URL,
+                        'desc' => $this->l('Test environment only, ignored in production. To be filled in when ComNpay cannot reach the domain of this shop, for example on a local machine opened through a tunnel: https://example.trycloudflare.com. The module then gives this address to ComNpay for its notifications. The domain must also be authorised in your ComNpay merchant area. Leave empty otherwise.'),
                     ],
                 ],
                 'submit' => ['title' => $this->l('Save')],
