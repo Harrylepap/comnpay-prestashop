@@ -53,6 +53,36 @@ services:
     ports:
       - "${MAILPIT_PORT:-8025}:8025"
 
+  # Tunnel jetable, pour recevoir les notifications de ComNpay sur un poste local.
+  # Démarrage : docker compose --profile tunnel up -d   (voir docs/DEVELOPPEMENT.md)
+  # Le relais présente à PrestaShop le domaine de la boutique : sans lui, PrestaShop redirige
+  # toute requête arrivée sous le domaine du tunnel.
+  tunnel-relais:
+    image: nginx:alpine
+    profiles: [tunnel]
+    depends_on: [prestashop]
+    configs:
+      - source: tunnel_relais
+        target: /etc/nginx/conf.d/default.conf
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    depends_on: [tunnel-relais]
+    command: tunnel --no-autoupdate --url http://tunnel-relais:80
+
+configs:
+  tunnel_relais:
+    content: |
+      server {
+          listen 80;
+          location / {
+              proxy_pass http://prestashop:80;
+              proxy_set_header Host "${PS_DOMAIN:-localhost:8080}";
+              proxy_set_header X-Forwarded-Proto "";
+          }
+      }
+
 volumes:
   db_data:
   ps_data:

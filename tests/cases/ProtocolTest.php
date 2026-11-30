@@ -129,6 +129,41 @@ T::test('rattrapage : décision à partir de la réponse de ComNpay', function (
     T::same(R::OUTCOME_ABANDONED, R::decide('PA', [], 25 * $hour, 1912), 'pré-autorisation jamais ouverte');
 });
 
+T::test('adresse publique de notification : saisie, et homologation uniquement', function () use ($module) {
+    T::same('', Settings::normalizePublicBaseUrl('  '), 'saisie vide');
+    T::same('https://exemple.trycloudflare.com', Settings::normalizePublicBaseUrl(' https://Exemple.TryCloudflare.com/ '), 'domaine nettoyé');
+    T::same('https://exemple.test:8443', Settings::normalizePublicBaseUrl('https://exemple.test:8443'), 'port conservé');
+    T::same(null, Settings::normalizePublicBaseUrl('http://exemple.test'), 'HTTP refusé');
+    T::same(null, Settings::normalizePublicBaseUrl('exemple.test'), 'sans protocole');
+    T::same(null, Settings::normalizePublicBaseUrl('https://exemple.test/chemin'), 'chemin refusé');
+    T::same(null, Settings::normalizePublicBaseUrl('https://exemple.test/?a=1'), 'paramètres refusés');
+    T::same(null, Settings::normalizePublicBaseUrl('https://utilisateur:secret@exemple.test'), 'identifiants refusés');
+
+    $settings = new Settings();
+    $shopUrl = '';
+    T::withConfig([Settings::KEY_IPN_PUBLIC_URL => ''], function () use ($module, &$shopUrl) {
+        $shopUrl = $module->ipnUrl();
+    });
+    T::ok($shopUrl !== '');
+    T::ok(strpos($shopUrl, 'exemple.trycloudflare.com') === false);
+
+    T::withConfig([Settings::KEY_ENV => Settings::ENV_HOMOLOGATION, Settings::KEY_IPN_PUBLIC_URL => 'https://exemple.trycloudflare.com'], function () use ($module, $settings, $shopUrl) {
+        T::same('https://exemple.trycloudflare.com', $settings->ipnPublicBaseUrl());
+        $url = $module->ipnUrl();
+        T::ok(strpos($url, 'https://exemple.trycloudflare.com/') === 0, 'le domaine public remplace celui de la boutique');
+        T::same(parse_url($shopUrl, PHP_URL_PATH), parse_url($url, PHP_URL_PATH), 'le chemin de la boutique est conservé');
+        T::same(parse_url($shopUrl, PHP_URL_QUERY), parse_url($url, PHP_URL_QUERY), 'ses paramètres aussi');
+    });
+    T::withConfig([Settings::KEY_ENV => Settings::ENV_PRODUCTION, Settings::KEY_IPN_PUBLIC_URL => 'https://exemple.trycloudflare.com'], function () use ($module, $settings, $shopUrl) {
+        T::same('', $settings->ipnPublicBaseUrl(), 'ignorée en production');
+        T::same($shopUrl, $module->ipnUrl(), 'en production, toujours le domaine de la boutique');
+    });
+    T::withConfig([Settings::KEY_ENV => Settings::ENV_HOMOLOGATION, Settings::KEY_IPN_PUBLIC_URL => 'http://exemple.test/chemin'], function () use ($module, $settings, $shopUrl) {
+        T::same('', $settings->ipnPublicBaseUrl(), 'une valeur invalide en base est ignorée');
+        T::same($shopUrl, $module->ipnUrl());
+    });
+});
+
 T::test('simulation IPN : uniquement en homologation', function () {
     $settings = new Settings();
 
