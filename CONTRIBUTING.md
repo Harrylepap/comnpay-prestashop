@@ -1,19 +1,50 @@
 # Contribuer
 
-## Branches
+## Les branches
 
 | Branche | Contenu | Rôle |
 |---|---|---|
-| `main` | le module, rien d'autre | ce qui est livré ; chaque fusion y est étiquetée `vX.Y.Z` |
-| `develop` | le module, rien d'autre | intégration ; point de départ de tout travail sur le module |
-| `feature/<sujet>` | le module | une fonctionnalité ou un correctif, tirée de `develop` |
-| `release/<version>` | le module | préparation d'une livraison, tirée de `develop` |
-| `hotfix/<sujet>` | le module | correction urgente, tirée de `main` |
-| `outillage` | Docker, tests, documentation, intégration continue | indépendante : jamais fusionnée avec les précédentes |
+| `outillage` | le module et son outillage (Docker, tests, documentation) | branche de travail : toute modification en part et y revient |
+| `develop` | le module seul | intégration ; chaque fusion y produit une release candidate |
+| `main` | le module seul | ce qui est livré ; chaque fusion y publie une version |
 
-Le chemin normal du module est `feature/…` → `develop` → `release/…` → `main`. Les fusions se font sans avance rapide (`--no-ff`), pour que chaque fonctionnalité reste lisible dans l'historique. Un `hotfix` est fusionné dans `main` puis reporté dans `develop`.
+`develop` et `main` portent aussi un dossier `.github/`, qui contient leurs automatismes et rien d'autre. Il n'entre pas dans l'archive distribuée.
 
-La branche `outillage` n'a aucun ancêtre commun avec les autres. Elle se déplie à côté du module avec `git worktree add outillage outillage` et se pousse directement. Un test qui accompagne une fonctionnalité se commite donc ici, séparément du code qu'il vérifie.
+## Le parcours d'une modification
+
+```
+feature/xxx ──▶ outillage ──▶ develop ──▶ main
+   (toi)      (module + tests)  (module)   (module)
+                    │              │          │
+                    │              │          └─ version vX.Y.Z publiée
+                    │              └─ release candidate vX.Y.Z-rc.N
+                    └─ le module est extrait et proposé à develop
+```
+
+1. **Créer une branche `feature/<sujet>` depuis `outillage`.** Le code et les tests qui le vérifient se modifient ensemble, dans les mêmes commits.
+2. **Ouvrir une demande de fusion vers `outillage`.** GitHub vérifie la syntaxe sous PHP 8.1, 8.2 et 8.3, lance la suite de tests dans une boutique neuve et contrôle le contenu de l'archive.
+3. **À la fusion, le module est extrait.** Le flux « Module vers develop » copie le module, sans l'outillage, sur la branche `module/depuis-outillage`. Son résumé donne le lien pour **ouvrir la demande de fusion vers `develop`**. Les mêmes vérifications s'y appliquent.
+4. **À la fusion dans `develop`, une release candidate est publiée** : la pré-version `vX.Y.Z-rc.N`, avec son `comnpay.zip`. C'est ce fichier que l'on installe sur une boutique de test pour valider.
+5. **Une fois la candidate validée, ouvrir une demande de fusion de `develop` vers `main`.** GitHub vérifie en plus que le numéro de version est neuf et supérieur au précédent.
+6. **À la fusion dans `main`, la version est publiée** : l'étiquette `vX.Y.Z` est lue dans `comnpay.php`, l'archive est construite et jointe à une version GitHub.
+
+Les demandes de fusion sont toujours ouvertes par une personne. Les automatismes préparent les branches et publient ; ils ne décident pas de ce qui est fusionné.
+
+### Le numéro de version
+
+Il n'est écrit qu'à un endroit : `$this->version` dans `comnpay.php`. Les étiquettes en découlent.
+
+La première modification d'un cycle l'augmente. Tant que `develop` porte un numéro déjà publié, aucune release candidate n'est produite ; la vérification le signale. Si le schéma de la base ou les réglages changent, ajouter `upgrade/upgrade-X.Y.Z.php`.
+
+### Correction urgente
+
+Une branche `hotfix/<sujet>` part de `main` et y revient par une demande de fusion, avec un numéro de version augmenté. La version est publiée comme les autres. Le correctif est ensuite reporté vers `develop` (le résumé de la publication donne le lien), puis le flux « Module vers outillage » le propose à `outillage`, qui doit toujours porter le dernier module.
+
+## Ce qui est de l'outillage
+
+Tout ce que `.gitattributes` marque `export-ignore` : `.github/`, `tests/`, `docs/`, `docker-compose.yml`, `.env.example`, `CONTRIBUTING.md`. Le reste est le module. Un nouveau fichier d'outillage doit être ajouté à cette liste **et** à celle du flux `.github/workflows/module.yml` ; la vérification refuse une archive qui en contiendrait.
+
+Les automatismes de `develop` et `main` ne viennent pas d'`outillage`. Ils se modifient par une demande de fusion ordinaire, depuis une branche tirée de `develop`.
 
 ## Messages de commit
 
@@ -29,22 +60,13 @@ Types utilisés : `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `ci`.
 
 Le corps explique la raison, pas le détail du code : le diff montre déjà le comment. Quand un comportement de ComNpay a été constaté par un essai, le commit le dit, avec la date.
 
-## Avant de pousser le module
+Le titre d'une demande de fusion suit le même format : c'est lui qui sert de message au module extrait vers `develop`.
 
-Depuis le dossier `outillage/` :
+## Avant de pousser
 
 ```sh
 docker compose exec -u www-data prestashop php modules/comnpay/tests/run.php --with-orders
 ```
-
-## Livrer une version
-
-1. Sur une branche `release/X.Y.Z` tirée de `develop` : mettre à jour `$this->version` dans `comnpay.php` et, si le schéma ou les réglages changent, ajouter `upgrade/upgrade-X.Y.Z.php`.
-2. Fusionner la branche dans `main`, puis reporter `main` dans `develop`.
-3. Étiqueter `main` : `git tag -a vX.Y.Z -m "Version X.Y.Z"` puis `git push --follow-tags`.
-4. Depuis `outillage/` : `./publier.sh X.Y.Z`.
-
-Le script construit `comnpay.zip` à partir de l'étiquette et le joint à une version GitHub. C'est ce fichier que les utilisateurs téléchargent. Il refuse une étiquette qui ne correspond pas à la version déclarée dans le module.
 
 ## Ajouter un texte ou une langue
 

@@ -17,7 +17,7 @@ function comnpay_test_translatable_strings(): array
         $extension = $file->getExtension();
         if (!in_array($extension, ['php', 'tpl'], true)
             || $file->getFilename() === 'index.php'
-            || preg_match('#^(tests|mails|translations|outillage|\.git)/#', $relative)
+            || preg_match('#^(tests|mails|translations|docs|\.git|\.github)/#', $relative)
         ) {
             continue;
         }

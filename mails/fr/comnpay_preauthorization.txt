@@ -1,0 +1,11 @@
+Bonjour {firstname} {lastname},
+
+Nous avons bien reçu votre commande {order_name}, d'un montant de {amount}.
+
+Votre carte a été autorisée pour ce montant, mais elle n'est pas encore débitée. Le débit aura lieu à l'expédition de votre commande.
+
+Si la commande devait être annulée avant son expédition, l'autorisation serait levée et aucun montant ne vous serait prélevé.
+
+Merci de votre confiance.
+
+{shop_name}

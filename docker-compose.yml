@@ -43,9 +43,8 @@ services:
       - "${PS_PORT:-8080}:80"
     volumes:
       - ps_data:/var/www/html
-      # Le module est dans le dossier parent (branches main ou develop) ; les tests viennent de cette branche.
-      - ../:/var/www/html/modules/comnpay
-      - ./tests:/var/www/html/modules/comnpay/tests
+      # La racine de cette branche est le module, accompagné de son outillage.
+      - ./:/var/www/html/modules/comnpay
 
   # Boîte de réception de développement : capture tous les e-mails de la boutique, rien ne sort.
   # Interface : http://localhost:8025 (voir README pour brancher PrestaShop dessus).

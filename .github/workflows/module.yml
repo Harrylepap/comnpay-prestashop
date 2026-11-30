@@ -1,0 +1,108 @@
+name: Module vers develop
+
+# À chaque fusion dans outillage, extrait le module (tout sauf l'outillage) et le pousse sur la
+# branche « module/depuis-outillage », prête à être proposée à develop.
+#
+# La demande de fusion elle-même est ouverte par une personne, d'un clic : le lien est donné
+# dans le résumé de l'exécution. C'est voulu. Une demande ouverte par un automatisme ne
+# déclencherait pas les vérifications, et personne n'aurait regardé ce qui part vers develop.
+on:
+  push:
+    branches: [outillage]
+
+concurrency:
+  group: module-vers-develop
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  BRANCHE: module/depuis-outillage
+
+jobs:
+  extraction:
+    name: Extraire le module
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer outillage
+        uses: actions/checkout@v4
+        with:
+          path: source
+          fetch-depth: 0
+
+      - name: Récupérer develop
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+          path: cible
+          fetch-depth: 0
+
+      - name: Copier le module sur develop
+        # La liste d'exclusions est celle de l'outillage : elle doit rester identique aux
+        # attributs export-ignore de .gitattributes.
+        run: |
+          rsync -a --delete \
+            --exclude='/.git' \
+            --exclude='/.github' \
+            --exclude='/.gitattributes' \
+            --exclude='/.gitignore' \
+            --exclude='/.env.example' \
+            --exclude='/docker-compose.yml' \
+            --exclude='/CONTRIBUTING.md' \
+            --exclude='/docs' \
+            --exclude='/tests' \
+            source/ cible/
+
+      - name: Pousser la branche du module
+        working-directory: cible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          depot="https://github.com/${GITHUB_REPOSITORY}"
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Le module de develop est déjà celui d'outillage : rien à proposer." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Le commit reprend l'auteur et le message du dernier commit d'outillage qui touche au module.
+          dernier=$(git -C ../source log -1 --format=%H -- . \
+            ':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore' ':(exclude).env.example' \
+            ':(exclude)docker-compose.yml' ':(exclude)CONTRIBUTING.md' ':(exclude)docs' ':(exclude)tests')
+          git config user.name "$(git -C ../source log -1 --format=%an "$dernier")"
+          git config user.email "$(git -C ../source log -1 --format=%ae "$dernier")"
+
+          # Fonctionnalités d'outillage que develop n'a pas encore : une ligne par commit non fusionné touchant au module.
+          # Point de départ : le commit d'outillage noté lors de la précédente extraction.
+          base=$(git log origin/develop -1 --grep='^Commit de la branche outillage : ' --format=%b             | sed -n 's/^Commit de la branche outillage : //p' | head -1)
+          if [ -z "$base" ] || ! git -C ../source cat-file -e "$base^{commit}" 2> /dev/null; then
+            base=$(git -C ../source merge-base HEAD origin/develop 2> /dev/null || true)
+          fi
+          {
+            git -C ../source log -1 --format=%s "$dernier"
+            echo
+            echo "Module extrait de la branche outillage."
+            echo "Commit de la branche outillage : $GITHUB_SHA"
+            echo
+            git -C ../source log --no-merges --format='- %s' ${base:+$base..}HEAD -- . \
+              ':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore' ':(exclude).env.example' \
+              ':(exclude)docker-compose.yml' ':(exclude)CONTRIBUTING.md' ':(exclude)docs' ':(exclude)tests' | head -30
+          } > "$RUNNER_TEMP/message.txt"
+
+          git switch --quiet -C "$BRANCHE"
+          git add -A
+          git commit --quiet -F "$RUNNER_TEMP/message.txt"
+          git push --quiet --force origin "$BRANCHE"
+
+          {
+            echo "### Module prêt à être proposé à develop"
+            echo
+            echo "La branche \`$BRANCHE\` contient le module d'outillage, et lui seul."
+            echo
+            if gh pr list --base develop --head "$BRANCHE" --state open --json number --jq '.[0].number' | grep -q .; then
+              echo "Une demande de fusion est déjà ouverte : elle vient d'être mise à jour."
+            else
+              echo "[Ouvrir la demande de fusion vers develop]($depot/compare/develop...$BRANCHE?expand=1)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

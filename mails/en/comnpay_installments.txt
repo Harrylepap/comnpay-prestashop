@@ -1,0 +1,10 @@
+Hello {firstname} {lastname},
+
+Your order {order_name}, for a total of {amount}, is paid in three instalments. The first one has been charged; the next ones will be charged automatically to the same card on the dates below.
+
+{schedule_txt}
+Please make sure your card remains valid and sufficiently funded on these dates.
+
+Thank you for your order.
+
+{shop_name}

@@ -2,17 +2,13 @@
 
 Ce document s'adresse à qui veut modifier le module. Pour l'installer et l'utiliser, voir le [README](../README.md).
 
-Les branches `main` et `develop` du dépôt ne contiennent que le module. Tout le reste (environnement Docker, tests, cette documentation) vit dans la branche `outillage`, que l'on déplie dans un dossier `outillage/` à côté du module :
+Le développement se fait dans la branche `outillage`. Elle porte le module à sa racine, comme `main` et `develop`, et y ajoute ce qui sert à le développer : cet environnement Docker, les tests, cette documentation et les automatismes. Les branches `main` et `develop`, elles, ne contiennent que le module ; un automatisme l'extrait d'`outillage` (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ```sh
 git clone https://github.com/Harrylepap/comnpay-prestashop.git
 cd comnpay-prestashop
-git switch develop
-git worktree add outillage outillage
-cd outillage
+git switch outillage
 ```
-
-Toutes les commandes `docker compose` de ce document se lancent depuis ce dossier `outillage/`. Il est ignoré par git côté module : les deux branches restent indépendantes.
 
 ## Démarrer
 
@@ -34,7 +30,7 @@ docker compose exec prestashop php bin/console prestashop:module install comnpay
 
 Ces valeurs se surchargent dans un fichier `.env` (modèle : `.env.example`).
 
-Le dossier parent (le module) est monté dans le conteneur à l'emplacement `modules/comnpay`, et les tests de cette branche dans `modules/comnpay/tests` : toute modification du code est visible immédiatement. Après un changement de version du module : `docker compose exec -u www-data prestashop php bin/console prestashop:module upgrade comnpay --env=prod --no-debug`. Sans `--env=prod --no-debug`, la commande de PrestaShop peut échouer en mode développement sur un avertissement interne (« Undefined array key "number_upgraded" »), même avec un script de mise à jour vide.
+La racine du dépôt est montée dans le conteneur à l'emplacement du module (`modules/comnpay`) : toute modification du code est visible immédiatement. Après un changement de version du module : `docker compose exec -u www-data prestashop php bin/console prestashop:module upgrade comnpay --env=prod --no-debug`. Sans `--env=prod --no-debug`, la commande de PrestaShop peut échouer en mode développement sur un avertissement interne (« Undefined array key "number_upgraded" »), même avec un script de mise à jour vide.
 
 Pour repartir de zéro : `docker compose down -v`.
 
@@ -159,7 +155,7 @@ Un paiement simplement abandonné par le client ne déclenche pas d'alerte : c'e
 - pré-autorisation : la carte est autorisée et sera débitée à l'expédition ;
 - paiement en 3 fois : dates et montants des trois échéances.
 
-Les modèles sont dans `mails/<langue>/` du module. Pour ajouter une langue, y déposer les six fichiers traduits et ajouter les objets dans `src/Service/Notifier.php`.
+Les modèles sont dans `mails/<langue>/`. Pour ajouter une langue, y déposer les six fichiers traduits et ajouter les objets dans `src/Service/Notifier.php`.
 
 ### Lire les e-mails en développement
 
@@ -207,13 +203,11 @@ Les tests couvrent la signature, le formulaire, le masquage du journal, les règ
 
 ## Contribuer
 
-Le flux de branches, la forme des commits et la marche à suivre pour livrer une version sont décrits dans [CONTRIBUTING.md](../CONTRIBUTING.md).
-
-Une poussée sur la branche `outillage` déclenche l'intégration continue GitHub : syntaxe sous PHP 8.1, 8.2 et 8.3, suite de tests dans une boutique neuve, contrôle du contenu de l'archive. Elle teste le module tel qu'il est sur `develop`. GitHub ne lit les flux que dans la branche poussée : une poussée sur `main` ou `develop`, qui n'en portent aucun, ne déclenche rien. Pour vérifier une modification du module, relancer la dernière exécution.
+Le parcours d'une modification, de la branche de fonctionnalité à la version publiée, est décrit dans [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Ce que contient l'archive distribuée
 
-`comnpay.zip` est le contenu de la branche `main` à l'étiquette de la version, dans un dossier `comnpay`. Le script `publier.sh` le construit et le joint à une version GitHub.
+`comnpay.zip` est le contenu de la branche `main`, dans un dossier `comnpay`. Il est construit et publié automatiquement à chaque fusion dans `main`. Dans cette branche-ci, `.gitattributes` marque `export-ignore` tout ce qui est outillage : c'est cette liste qui définit ce qui part vers `develop`.
 
 ## Protocole ComNpay
 
