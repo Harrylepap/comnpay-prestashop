@@ -1,0 +1,38 @@
+name: Publication
+
+# Une étiquette vX.Y.Z posée sur main produit l'archive installable du module
+# et la joint à une version GitHub, sous un nom fixe : comnpay.zip.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    name: Archive du module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier que l'étiquette correspond à la version du module
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(grep -oP "\\\$this->version = '\K[0-9.]+" comnpay.php)
+          echo "Étiquette : $tag — version du module : $version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::L'étiquette v$tag ne correspond pas à la version $version déclarée dans comnpay.php."
+            exit 1
+          fi
+
+      - name: Construire l'archive
+        # git archive écarte ce que .gitattributes marque export-ignore : tests, Docker, intégration continue.
+        # Le dossier interne s'appelle comnpay, comme PrestaShop l'exige pour installer le module.
+        run: git archive --format=zip --prefix=comnpay/ -o comnpay.zip "$GITHUB_REF_NAME"
+
+      - name: Publier la version
+        uses: softprops/action-gh-release@v2
+        with:
+          files: comnpay.zip
+          generate_release_notes: true
