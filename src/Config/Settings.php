@@ -26,6 +26,7 @@ final class Settings
     public const KEY_LOG_LEVEL = 'COMNPAY_LOG_LEVEL';
     public const KEY_LOG_RETENTION = 'COMNPAY_LOG_RETENTION_DAYS';
     public const KEY_SIMULATE_IPN = 'COMNPAY_SIMULATE_IPN';
+    public const KEY_IPN_PUBLIC_URL = 'COMNPAY_IPN_PUBLIC_URL';
     public const KEY_API_URL_HOMOLOGATION = 'COMNPAY_API_URL_HOMOLOGATION';
     public const KEY_API_URL_PRODUCTION = 'COMNPAY_API_URL_PRODUCTION';
     public const KEY_OS_REFUNDED = 'COMNPAY_OS_REFUNDED';
@@ -88,6 +89,7 @@ final class Settings
             self::KEY_LOG_LEVEL => 'info',
             self::KEY_LOG_RETENTION => 90,
             self::KEY_SIMULATE_IPN => 0,
+            self::KEY_IPN_PUBLIC_URL => '',
             self::KEY_API_URL_HOMOLOGATION => self::DEFAULT_API_URL_HOMOLOGATION,
             self::KEY_API_URL_PRODUCTION => self::DEFAULT_API_URL_PRODUCTION,
             self::KEY_OS_REFUNDED => (int) \Configuration::get('PS_OS_REFUND'),
@@ -222,6 +224,46 @@ final class Settings
         return $transactionEnvironment === self::ENV_HOMOLOGATION
             && $this->environment() === self::ENV_HOMOLOGATION
             && (bool) \Configuration::get(self::KEY_SIMULATE_IPN);
+    }
+
+    /**
+     * Adresse publique à annoncer à ComNpay pour ses notifications, à la place du domaine de la
+     * boutique. Sert à développer sur un poste que ComNpay ne peut pas joindre, derrière un tunnel.
+     * Ne vaut qu'en homologation : toujours vide en production, quel que soit le réglage.
+     */
+    public function ipnPublicBaseUrl(): string
+    {
+        if ($this->environment() !== self::ENV_HOMOLOGATION) {
+            return '';
+        }
+
+        return (string) self::normalizePublicBaseUrl((string) \Configuration::get(self::KEY_IPN_PUBLIC_URL));
+    }
+
+    /**
+     * Ramène une saisie à « https://domaine » ou « https://domaine:port ».
+     * Renvoie une chaîne vide pour une saisie vide, et null pour une saisie invalide :
+     * seul un domaine en HTTPS est accepté, sans chemin, identifiants ni paramètres.
+     */
+    public static function normalizePublicBaseUrl(string $value): ?string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return '';
+        }
+
+        $parts = parse_url($value);
+        if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
+            return null;
+        }
+        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            return null;
+        }
+        if (trim($parts['path'] ?? '', '/') !== '') {
+            return null;
+        }
+
+        return 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . (int) $parts['port'] : '');
     }
 
     /** Type de la transaction pour le paiement standard : débit immédiat ou pré-autorisation. */

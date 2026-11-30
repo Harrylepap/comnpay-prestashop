@@ -100,6 +100,26 @@ La vérification d'une transaction déjà payée reprend aussi les remboursement
 
 Le réglage « Simuler la notification (IPN) » fait valider la commande par le module lui-même au retour du client, quand ComNpay n'a rien confirmé. Il sert à tester le parcours sans saisir de carte. Il n'agit que si la boutique **et** la transaction sont en homologation, et il est désactivé d'office quand on passe la boutique en production. Ne pas l'activer sur une boutique ouverte au public : le retour du client n'est pas signé par ComNpay.
 
+### Recevoir les vraies notifications sur un poste local
+
+ComNpay n'appelle que les domaines déclarés dans son espace marchand, et ne peut pas joindre `localhost`. Pour voir arriver de vraies notifications, l'environnement Docker fournit un tunnel Cloudflare jetable, sans compte ni nom de domaine.
+
+1. Démarrer le tunnel et relever son adresse :
+   ```bash
+   docker compose --profile tunnel up -d
+   docker compose logs tunnel | grep trycloudflare.com
+   ```
+2. Dans la configuration du module, section **Homologation**, saisir cette adresse dans « Adresse publique de notification (IPN) ».
+3. Dans l'espace marchand ComNpay, **Paramétrage → Mes URLs**, autoriser le domaine du tunnel, sans `https://`.
+
+Le module annonce alors cette adresse à ComNpay, à la place du domaine de la boutique. L'historique des appels d'IPN, sur le même écran de ComNpay, montre le code de réponse de chaque notification.
+
+L'adresse change à chaque démarrage du tunnel : il faut alors reprendre les étapes 2 et 3. Tant qu'il tourne, la boutique locale est joignable depuis Internet. L'arrêter à la fin des essais : `docker compose --profile tunnel down` arrête tout, `docker compose stop tunnel tunnel-relais` le tunnel seul.
+
+Le service `tunnel-relais` présente à PrestaShop le domaine de la boutique. Sans lui, PrestaShop redirige toute requête arrivée sous un autre domaine que le sien, et la notification n'atteint jamais le module.
+
+Le réglage est ignoré en production.
+
 ## Types de paiement
 
 - **Débit immédiat** (par défaut).
