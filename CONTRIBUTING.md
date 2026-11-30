@@ -26,7 +26,7 @@ feature/xxx ──▶ outillage ──▶ develop ──▶ main
 2. **Ouvrir une demande de fusion vers `outillage`.** GitHub vérifie la syntaxe sous PHP 8.1, 8.2 et 8.3, lance la suite de tests dans une boutique neuve et contrôle le contenu de l'archive.
 3. **À la fusion, le module est extrait.** Le flux « Module vers develop » copie le module, sans l'outillage, sur la branche `module/depuis-outillage`. Son résumé donne le lien pour **ouvrir la demande de fusion vers `develop`**. Les mêmes vérifications s'y appliquent.
 4. **À la fusion dans `develop`, une release candidate est publiée** : la pré-version `vX.Y.Z-rc.N`, avec son `comnpay.zip`. C'est ce fichier que l'on installe sur une boutique de test pour valider.
-5. **Une fois la candidate validée, ouvrir une demande de fusion de `develop` vers `main`.** GitHub vérifie en plus que le numéro de version est neuf et supérieur au précédent.
+5. **Une fois la candidate validée, ouvrir une demande de fusion de `develop` vers `main`.** GitHub vérifie en plus que le numéro de version est neuf et supérieur au précédent, sauf si seule la documentation a changé.
 6. **À la fusion dans `main`, la version est publiée** : l'étiquette `vX.Y.Z` est lue dans `comnpay.php`, l'archive est construite et jointe à une version GitHub.
 
 Les demandes de fusion vers `develop` et `main` sont toujours ouvertes et fusionnées par une personne. Les automatismes préparent les branches et publient ; ils ne décident pas de ce qui est livré.
@@ -39,7 +39,9 @@ Les demandes de fusion vers `develop` et `main` sont toujours ouvertes et fusion
 
 Il n'est écrit qu'à un endroit : `$this->version` dans `comnpay.php`. Les étiquettes en découlent.
 
-La première modification d'un cycle l'augmente. Tant que `develop` porte un numéro déjà publié, aucune release candidate n'est produite ; la vérification le signale. Si le schéma de la base ou les réglages changent, ajouter `upgrade/upgrade-X.Y.Z.php`.
+La première modification de code d'un cycle l'augmente. Tant que `develop` porte un numéro déjà publié, aucune release candidate n'est produite ; la vérification le signale. Si le schéma de la base ou les réglages changent, ajouter `upgrade/upgrade-X.Y.Z.php`.
+
+**Seul un changement de code ouvre un nouveau numéro.** Une modification qui ne touche qu'à la documentation (les fichiers `.md`, dont le README) garde le numéro en place. Elle suit le même parcours jusqu'à `main`, mais ne produit ni release candidate ni version : l'archive distribuée reste celle de la dernière version. Dès qu'un autre fichier a changé depuis la version publiée, la demande de fusion vers `main` est refusée tant que le numéro n'est pas augmenté.
 
 ### Correction urgente
 
