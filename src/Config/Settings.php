@@ -44,6 +44,7 @@ final class Settings
     public const KEY_CRON_TOKEN = 'COMNPAY_CRON_TOKEN';
     public const KEY_ALERTS_ENABLED = 'COMNPAY_ALERTS_ENABLED';
     public const KEY_ALERT_EMAIL = 'COMNPAY_ALERT_EMAIL';
+    public const KEY_PREAUTH_ALERT_DAYS = 'COMNPAY_PREAUTH_ALERT_DAYS';
     public const KEY_CUSTOMER_EMAILS = 'COMNPAY_CUSTOMER_EMAILS';
 
     /** Libellés par défaut des moyens de paiement, par langue ; l'anglais sert de repli. */
@@ -104,6 +105,7 @@ final class Settings
             self::KEY_CRON_TOKEN => bin2hex(random_bytes(16)),
             self::KEY_ALERTS_ENABLED => 1,
             self::KEY_ALERT_EMAIL => '',
+            self::KEY_PREAUTH_ALERT_DAYS => 5,
             self::KEY_CUSTOMER_EMAILS => 1,
         ];
     }
@@ -331,6 +333,12 @@ final class Settings
     public function alertsEnabled(): bool
     {
         return (bool) \Configuration::get(self::KEY_ALERTS_ENABLED);
+    }
+
+    /** Nombre de jours après lequel une pré-autorisation ni encaissée ni annulée est signalée ; 0 = jamais. */
+    public function preauthorizationAlertDays(): int
+    {
+        return max(0, (int) \Configuration::get(self::KEY_PREAUTH_ALERT_DAYS));
     }
 
     /** Destinataire des alertes : l'adresse réglée dans le module, sinon celle de la boutique. */

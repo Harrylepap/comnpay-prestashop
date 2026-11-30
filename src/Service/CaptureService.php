@@ -43,6 +43,104 @@ final class CaptureService
         $this->paidStateId = $paidStateId;
     }
 
+    public const SYNC_CAPTURED = 'preauth_captured';
+    public const SYNC_CANCELLED = 'preauth_cancelled';
+    public const SYNC_OPEN = 'preauth_open';
+    public const SYNC_UNAVAILABLE = 'preauth_unavailable';
+
+    /**
+     * Reprend une clôture faite hors du module, dans l'espace marchand ComNpay.
+     *
+     * Sans cela, une pré-autorisation encaissée ou annulée chez ComNpay resterait « à encaisser »
+     * dans PrestaShop, et le bouton d'encaissement échouerait sur un dossier déjà clos.
+     *
+     * @param array<string, mixed> $transaction
+     *
+     * @return string une des constantes SYNC_*
+     */
+    public function syncWithGateway(array $transaction): string
+    {
+        if ($transaction['status'] !== TransactionRepository::STATUS_AUTHORIZED) {
+            return self::SYNC_OPEN;
+        }
+
+        $id = (int) $transaction['id_comnpay_transaction'];
+        $reference = (string) $transaction['reference'];
+        $response = $this->client->findPreauthorizations((string) $transaction['environment'], $reference);
+        if ($response['outcome'] !== RestClient::OUTCOME_ANSWERED || !$response['ok']) {
+            $this->logger->warning(self::CHANNEL, 'Vérification de la pré-autorisation impossible : ComNpay n\'a pas répondu', [
+                'code' => $response['code'],
+                'message' => $response['message'],
+            ], $reference);
+
+            return self::SYNC_UNAVAILABLE;
+        }
+        $this->transactions->touch($id);
+
+        $capturedCents = null;
+        $cancelled = false;
+        $open = false;
+        $fileNumber = '';
+        foreach ($response['rows'] as $row) {
+            $status = (string) ($row['status'] ?? '');
+            if ($status === 'CLOSURE_OK') {
+                // Le montant encaissé est celui des débits du dossier, pas celui de l'autorisation.
+                $capturedCents = 0;
+                foreach ((array) ($row['transactions'] ?? []) as $debit) {
+                    if (!empty($debit['ok'])) {
+                        $capturedCents += (int) ($debit['amount'] ?? 0);
+                    }
+                }
+                if ($capturedCents <= 0) {
+                    $capturedCents = (int) ($row['amount'] ?? 0);
+                }
+                $fileNumber = (string) ($row['fileNumber'] ?? '');
+                break;
+            }
+            if ($status === 'ABORT') {
+                $cancelled = true;
+                $fileNumber = (string) ($row['fileNumber'] ?? '');
+            } elseif ($status === 'OPEN_OK') {
+                $open = true;
+            }
+        }
+
+        if ($capturedCents !== null && $capturedCents > 0) {
+            $authorized = round((float) $transaction['amount'], 2);
+            $captured = round($capturedCents / 100, 2);
+            if (!$this->transactions->markCaptured($id, $authorized, $captured)) {
+                return self::SYNC_OPEN;
+            }
+            if ($fileNumber !== '') {
+                $this->transactions->setFileNumber($id, $fileNumber);
+            }
+            $this->logger->warning(self::CHANNEL, 'Encaissement fait hors du module, repris depuis ComNpay', [
+                'autorise' => $authorized,
+                'encaisse' => $captured,
+                'dossier' => $fileNumber,
+            ], $reference);
+            $this->changeOrderState((int) $transaction['id_order'], $this->paidStateId, 0, $reference);
+            $this->recordCapturedPayment((int) $transaction['id_order'], $captured, $reference);
+
+            return self::SYNC_CAPTURED;
+        }
+
+        if ($cancelled && !$open) {
+            if (!$this->transactions->markCancelled($id)) {
+                return self::SYNC_OPEN;
+            }
+            if ($fileNumber !== '') {
+                $this->transactions->setFileNumber($id, $fileNumber);
+            }
+            $this->logger->warning(self::CHANNEL, 'Annulation faite hors du module, reprise depuis ComNpay', ['dossier' => $fileNumber], $reference);
+            $this->changeOrderState((int) $transaction['id_order'], (int) \Configuration::get('PS_OS_CANCELED'), 0, $reference);
+
+            return self::SYNC_CANCELLED;
+        }
+
+        return self::SYNC_OPEN;
+    }
+
     /**
      * Encaisse tout ou partie du montant autorisé.
      *
@@ -69,6 +167,7 @@ final class CaptureService
 
         $this->transactions->markCaptured((int) $transaction['id_comnpay_transaction'], $authorized, $amount);
         $this->changeOrderState((int) $transaction['id_order'], $this->paidStateId, $idEmployee, (string) $transaction['reference']);
+        $this->recordCapturedPayment((int) $transaction['id_order'], $amount, (string) $transaction['reference']);
 
         return [true, 'Paiement encaissé.'];
     }
@@ -143,6 +242,50 @@ final class CaptureService
         $this->logger->info(self::CHANNEL, $cents > 0 ? 'Paiement encaissé' : 'Pré-autorisation annulée', $context, $reference);
 
         return [true, ''];
+    }
+
+    /**
+     * Fait porter à la commande le montant réellement encaissé.
+     *
+     * En passant la commande à l'état payé, PrestaShop enregistre de lui-même un paiement du
+     * montant total. Après un encaissement partiel ce serait faux : le paiement est ramené au
+     * montant encaissé, et la fiche commande signale alors l'écart avec le total. Le total de
+     * la commande, lui, ne change pas : c'est ce qui a été commandé et facturé.
+     */
+    private function recordCapturedPayment(int $idOrder, float $amount, string $reference): void
+    {
+        try {
+            $order = new \Order($idOrder);
+            if (!\Validate::isLoadedObject($order)) {
+                return;
+            }
+
+            $payments = $order->getOrderPayments();
+            if (count($payments) === 0) {
+                $order->addOrderPayment($amount, null, $reference);
+
+                return;
+            }
+            if (count($payments) > 1) {
+                $this->logger->warning(self::CHANNEL, 'Plusieurs paiements enregistrés sur la commande : montant encaissé non reporté', ['paiements' => count($payments)], $reference);
+
+                return;
+            }
+
+            $payment = $payments[0];
+            if ((string) $payment->transaction_id === '') {
+                $payment->transaction_id = $reference;
+            }
+            $payment->amount = $amount;
+            $payment->update();
+
+            if (abs((float) $order->total_paid_real - $amount) > 0.001) {
+                $order->total_paid_real = $amount;
+                $order->update();
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error(self::CHANNEL, 'Encaissement fait chez ComNpay mais montant non reporté sur la commande : ' . $e->getMessage(), [], $reference);
+        }
     }
 
     private function changeOrderState(int $idOrder, int $stateId, int $idEmployee, string $reference): void
