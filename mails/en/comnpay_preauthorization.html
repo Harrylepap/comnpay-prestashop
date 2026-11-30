@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Payment authorised</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f4;font-family:Arial,Helvetica,sans-serif;color:#363a41;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4;">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:4px;">
+          <tr>
+            <td style="padding:24px 32px 8px 32px;font-size:20px;font-weight:bold;color:#363a41;">Payment authorised</td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 24px 32px;font-size:15px;line-height:22px;">
+              <p style="margin:0 0 14px 0;">Hello {firstname} {lastname},</p>
+              <p style="margin:0 0 14px 0;">We have received your order <strong>{order_name}</strong>, for a total of <strong>{amount}</strong>.</p>
+              <p style="margin:0 0 14px 0;">Your card has been authorised for this amount, but it has not been charged yet. It will be charged when your order is shipped.</p>
+              <p style="margin:0 0 14px 0;">Should the order be cancelled before shipping, the authorisation would be released and you would not be charged.</p>
+              <p style="margin:0 0 14px 0;">Thank you for your order.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 32px;border-top:1px solid #e5e5e5;font-size:12px;color:#6c868e;">{shop_name}</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

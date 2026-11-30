@@ -1,0 +1,12 @@
+{alert_title}
+
+{alert_message}
+
+Transaction ComNpay : {transaction_reference}
+Commande : {order_name}
+Montant : {amount}
+Environnement : {environment}
+
+Le détail des échanges avec ComNpay se trouve dans le back-office : Paiement > Journaux ComNpay.
+
+{shop_name}
