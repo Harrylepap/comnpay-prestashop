@@ -1,0 +1,135 @@
+name: CI
+
+# Ce flux vit dans la branche « outillage ». GitHub ne le déclenche donc qu'aux poussées sur cette
+# branche. Il teste le module tel qu'il est sur develop au moment de l'exécution : pour vérifier
+# une modification du module, relancer la dernière exécution (gh run rerun, ou « Re-run all jobs »).
+on:
+  push:
+    branches: [outillage]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BRANCHE_MODULE: develop
+
+jobs:
+  syntaxe:
+    name: Syntaxe PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3']
+    steps:
+      - name: Récupérer le module
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCHE_MODULE }}
+
+      - name: Récupérer l'outillage
+        uses: actions/checkout@v4
+        with:
+          ref: outillage
+          path: outillage
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Vérifier la syntaxe de chaque fichier PHP
+        run: |
+          status=0
+          while IFS= read -r -d '' file; do
+            php -l "$file" > /dev/null || status=1
+          done < <(find . -name '*.php' -not -path './.git/*' -not -path './outillage/.git/*' -print0)
+          exit $status
+
+  tests:
+    name: Tests dans une boutique PrestaShop
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: outillage
+    steps:
+      - name: Récupérer le module
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCHE_MODULE }}
+
+      - name: Récupérer l'outillage
+        uses: actions/checkout@v4
+        with:
+          ref: outillage
+          path: outillage
+
+      - name: Rendre le module accessible en écriture au conteneur
+        working-directory: .
+        run: chmod -R a+rwX .
+
+      - name: Démarrer la boutique
+        run: docker compose up -d db prestashop
+
+      - name: Attendre la fin de l'installation de PrestaShop
+        run: |
+          for attempt in $(seq 1 120); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ || true)
+            if [ "$code" = "200" ] || [ "$code" = "302" ]; then
+              echo "Boutique prête après $attempt essais."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "La boutique n'a pas démarré à temps."
+          docker compose logs --tail 80 prestashop
+          exit 1
+
+      - name: Installer le module
+        run: docker compose exec -T -u www-data prestashop php bin/console prestashop:module install comnpay --env=prod --no-debug
+
+      - name: Renseigner un terminal de test
+        # Valeurs fictives : les tests n'appellent jamais ComNpay, mais la signature a besoin d'une clé.
+        run: |
+          docker compose exec -T -u www-data prestashop php bin/console prestashop:config set COMNPAY_TPE_HOMOLOGATION --value CI-000-000 --env=prod --no-debug
+          docker compose exec -T -u www-data prestashop php bin/console prestashop:config set COMNPAY_SECRET_HOMOLOGATION --value cle-de-test-ci --env=prod --no-debug
+
+      - name: Lancer les tests
+        run: docker compose exec -T -u www-data prestashop php modules/comnpay/tests/run.php --with-orders
+
+      - name: Journaux de la boutique en cas d'échec
+        if: failure()
+        run: docker compose logs --tail 150 prestashop
+
+  archive:
+    name: Contenu de l'archive distribuée
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le module
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCHE_MODULE }}
+
+      - name: Construire l'archive comme pour une version
+        run: git archive --format=zip --prefix=comnpay/ -o comnpay.zip HEAD
+
+      - name: Vérifier qu'elle contient le module et rien d'autre
+        run: |
+          unzip -Z1 comnpay.zip > contenu.txt
+          grep -qx 'comnpay/comnpay.php' contenu.txt
+          grep -qx 'comnpay/translations/fr.php' contenu.txt
+          if grep -E '^comnpay/(tests|docs|outillage|\.github)/|^comnpay/(docker-compose\.yml|\.env\.example|CONTRIBUTING\.md)$' contenu.txt; then
+            echo "::error::L'archive contient de l'outillage de développement."
+            exit 1
+          fi
+          echo "$(wc -l < contenu.txt) fichiers dans l'archive."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comnpay
+          path: comnpay.zip
