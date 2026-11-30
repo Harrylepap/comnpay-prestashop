@@ -263,3 +263,7 @@ $_MODULE['<{comnpay}prestashop>return_8ecef15452f0d5cab69ac0439b88443c'] = 'Choi
 $_MODULE['<{comnpay}prestashop>return_dc0a42e27bd139f53ea038f940a2db3a'] = 'La confirmation de votre paiement prend plus de temps que prévu. Vous recevrez un e-mail dès que votre commande sera validée. Il est inutile de payer une seconde fois.';
 $_MODULE['<{comnpay}prestashop>return_e46f7c52036dbf5c0855fff06808e11e'] = 'Votre paiement a été refusé. Votre panier est conservé.';
 $_MODULE['<{comnpay}prestashop>return_f915a95e609bbd517a8a1e7bdcceef37'] = 'Réessayer';
+$_MODULE['<{comnpay}prestashop>comnpay_99887edde49153ebb5a526eb2f3fd8fe'] = 'Adresse publique de notification (IPN)';
+$_MODULE['<{comnpay}prestashop>comnpay_b6d1d33f99cc6f09f2e9a6520f6d846c'] = 'Homologation uniquement, ignorée en production. À renseigner quand ComNpay ne peut pas joindre le domaine de cette boutique, par exemple sur un poste local ouvert par un tunnel : https://exemple.trycloudflare.com. Le module donne alors cette adresse à ComNpay pour ses notifications. Le domaine doit aussi être autorisé dans votre espace marchand ComNpay. Laisser vide sinon.';
+$_MODULE['<{comnpay}prestashop>comnpay_202d2a1c3dde2ee8a501a3c00a15c410'] = 'L\'adresse publique de notification doit commencer par https:// et ne contenir qu\'un domaine, par exemple https://exemple.trycloudflare.com.';
+$_MODULE['<{comnpay}prestashop>comnpay_bef6c3802ac45e6493044a265f9cc7bc'] = 'Une adresse publique de notification est renseignée : en homologation, ComNpay est invité à notifier %s à la place du domaine de la boutique.';
