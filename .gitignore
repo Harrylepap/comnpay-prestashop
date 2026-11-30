@@ -1,0 +1,5 @@
+# Réglages locaux du docker-compose
+.env
+
+# Archive construite par publier.sh
+/comnpay.zip
