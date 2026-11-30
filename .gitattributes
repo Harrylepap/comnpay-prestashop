@@ -2,5 +2,6 @@
 *.png binary
 
 # Absents de l'archive distribuée
+/.github        export-ignore
 /.gitattributes export-ignore
 /.gitignore     export-ignore

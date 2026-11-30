@@ -1,0 +1,103 @@
+name: Module vers outillage
+
+# La branche outillage doit toujours porter le dernier module. Ce flux y reporte, sans
+# intervention, tout changement du module arrivé sur main ou develop.
+#
+# Dans le parcours ordinaire il n'a rien à faire : ce qui atteint main vient d'outillage, qui le
+# porte déjà. Il agit quand un changement est entré sans passer par elle, une correction
+# urgente partie de main par exemple.
+on:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: module-vers-outillage
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  report:
+    name: Reporter le module dans outillage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer la branche poussée
+        uses: actions/checkout@v4
+        with:
+          path: source
+          fetch-depth: 0
+
+      - name: Récupérer outillage
+        uses: actions/checkout@v4
+        with:
+          ref: outillage
+          path: cible
+          fetch-depth: 0
+
+      - name: Reporter le changement du module
+        env:
+          AVANT: ${{ github.event.before }}
+          ORIGINE: ${{ github.ref_name }}
+        run: |
+          # Les automatismes et les fichiers de configuration git diffèrent d'une branche à l'autre :
+          # ils ne font pas partie du module.
+          exclusions=(':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore')
+
+          if ! git -C source cat-file -e "$AVANT^{commit}" 2> /dev/null; then
+            echo "Pas d'état précédent connu : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Seul ce que cette poussée a changé est reporté. outillage peut porter des
+          # fonctionnalités que main et develop n'ont pas encore, et il ne faut pas les défaire.
+          git -C source diff --binary "$AVANT" "$GITHUB_SHA" -- . "${exclusions[@]}" > "$RUNNER_TEMP/module.patch"
+          if [ ! -s "$RUNNER_TEMP/module.patch" ]; then
+            echo "Cette poussée sur $ORIGINE ne change pas le module : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          cd cible
+          if git apply --check --reverse "$RUNNER_TEMP/module.patch" 2> /dev/null; then
+            echo "outillage porte déjà ce module (il en venait) : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if ! git apply --3way --index "$RUNNER_TEMP/module.patch"; then
+            {
+              echo "### Report impossible"
+              echo
+              echo "Le changement de \`$ORIGINE\` entre en conflit avec ce que porte \`outillage\`. Le reporter à la main :"
+              echo
+              echo '```sh'
+              echo "git switch outillage && git pull"
+              echo "git diff $AVANT $GITHUB_SHA -- . ':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore' | git apply --3way"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Le changement de $ORIGINE ne s'applique pas proprement sur outillage. Voir le résumé."
+            exit 1
+          fi
+
+          if git diff --cached --quiet; then
+            echo "outillage porte déjà ce module : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name "$(git -C ../source log -1 --format=%an "$GITHUB_SHA")"
+          git config user.email "$(git -C ../source log -1 --format=%ae "$GITHUB_SHA")"
+          {
+            echo "chore(module): reporter dans outillage le module de $ORIGINE"
+            echo
+            echo "outillage doit toujours porter le dernier module. Ce commit y reporte"
+            echo "ce qui est arrivé sur $ORIGINE sans passer par elle :"
+            echo
+            git -C ../source log --no-merges --format='- %s' "$AVANT..$GITHUB_SHA" -- . "${exclusions[@]}" | head -30
+          } > "$RUNNER_TEMP/message.txt"
+          git commit --quiet -F "$RUNNER_TEMP/message.txt"
+          git push --quiet origin HEAD:outillage
+
+          {
+            echo "### Module reporté dans outillage"
+            echo
+            echo "Le changement arrivé sur \`$ORIGINE\` est maintenant dans \`outillage\` (commit $(git rev-parse --short HEAD))."
+          } >> "$GITHUB_STEP_SUMMARY"

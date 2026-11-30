@@ -101,4 +101,4 @@ La désinstallation retire le module et ses écrans. Elle conserve volontairemen
 
 ## Développement
 
-Les branches `main` et `develop` ne contiennent que le module. L'environnement de développement, les tests et leur documentation vivent dans la branche [`outillage`](../../tree/outillage) du même dépôt.
+Les branches `main` et `develop` ne contiennent que le module. Le développement se fait dans la branche [`outillage`](../../tree/outillage), qui porte le module accompagné de son environnement Docker, de ses tests et de leur documentation : voir [CONTRIBUTING.md](../../blob/outillage/CONTRIBUTING.md).

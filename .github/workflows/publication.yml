@@ -1,0 +1,86 @@
+name: Publication
+
+# Chaque fusion dans main publie la version : l'étiquette vX.Y.Z est lue dans comnpay.php,
+# comnpay.zip est construit et joint à une version GitHub.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  preparation:
+    name: Numéro de la version
+    runs-on: ubuntu-latest
+    outputs:
+      publier: ${{ steps.calcul.outputs.publier }}
+      version: ${{ steps.calcul.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lire la version du module
+        id: calcul
+        run: |
+          git fetch --quiet --tags origin
+          version=$(sed -n "s/.*\$this->version = '\([0-9.]*\)'.*/\1/p" comnpay.php)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::notice::La version $version est déjà publiée : rien à faire."
+            echo "publier=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publier=true" >> "$GITHUB_OUTPUT"
+            echo "Version à publier : v$version"
+          fi
+
+  verification:
+    name: Vérification
+    needs: preparation
+    if: needs.preparation.outputs.publier == 'true'
+    uses: ./.github/workflows/verification.yml
+
+  publication:
+    name: Publier la version
+    needs: [preparation, verification]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Construire l'archive
+        # Le dossier interne s'appelle comnpay, comme PrestaShop l'exige pour installer le module.
+        run: git archive --format=zip --prefix=comnpay/ -o comnpay.zip HEAD
+
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preparation.outputs.version }}
+        run: |
+          gh release create "v$VERSION" comnpay.zip \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --latest \
+            --generate-notes
+
+      - name: Signaler un report à faire vers develop
+        # Après une livraison ordinaire, main et develop ont le même contenu. Ils ne diffèrent
+        # qu'après un correctif urgent parti directement de main : il faut alors le reporter.
+        env:
+          VERSION: ${{ needs.preparation.outputs.version }}
+        run: |
+          depot="https://github.com/${GITHUB_REPOSITORY}"
+          {
+            echo "### Version v$VERSION publiée"
+            echo
+            echo "$depot/releases/tag/v$VERSION"
+            echo
+            if git diff --quiet origin/develop HEAD; then
+              echo "develop a le même contenu que main : rien à reporter."
+            else
+              echo "main contient un changement que develop n'a pas. [Ouvrir la demande de fusion de main vers develop]($depot/compare/develop...main?expand=1)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
