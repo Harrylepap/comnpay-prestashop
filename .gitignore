@@ -1,0 +1,13 @@
+# Réglages locaux du docker-compose
+.env
+
+# Environnements de développement
+.idea/
+.vscode/
+
+# Fichiers générés par PrestaShop à la racine du module
+/config.xml
+/config_*.xml
+
+# Archive construite à la main
+/comnpay.zip

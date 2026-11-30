@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.png binary
+
+# Outillage de développement : présent dans le dépôt, absent de l'archive distribuée
+# (git archive, donc aussi le bouton « Download ZIP » de GitHub et l'archive des versions).
+/.github            export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/.env.example       export-ignore
+/docker-compose.yml export-ignore
+/CONTRIBUTING.md    export-ignore
+/docs               export-ignore
+/tests              export-ignore
