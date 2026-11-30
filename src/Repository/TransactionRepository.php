@@ -145,6 +145,48 @@ final class TransactionRepository
     }
 
     /**
+     * Pré-autorisations acceptées et pas encore closes, la moins récemment vérifiée d'abord.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function findAuthorized(int $notCheckedForSeconds, int $limit): array
+    {
+        return \Db::getInstance()->executeS(
+            'SELECT * FROM `' . _DB_PREFIX_ . 'comnpay_transaction`
+            WHERE `status` = \'' . self::STATUS_AUTHORIZED . '\'
+                AND `date_upd` <= \'' . date('Y-m-d H:i:s', time() - max(0, $notCheckedForSeconds)) . '\'
+            ORDER BY `date_upd` ASC
+            LIMIT ' . max(1, $limit),
+            true,
+            false
+        ) ?: [];
+    }
+
+    /**
+     * Pré-autorisations acceptées depuis plus longtemps que le délai donné, la plus ancienne d'abord.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function findAuthorizedOlderThan(int $ageSeconds, int $limit): array
+    {
+        return \Db::getInstance()->executeS(
+            'SELECT * FROM `' . _DB_PREFIX_ . 'comnpay_transaction`
+            WHERE `status` = \'' . self::STATUS_AUTHORIZED . '\'
+                AND `date_add` <= \'' . date('Y-m-d H:i:s', time() - max(0, $ageSeconds)) . '\'
+            ORDER BY `date_add` ASC
+            LIMIT ' . max(1, $limit),
+            true,
+            false
+        ) ?: [];
+    }
+
+    /** Note qu'une pré-autorisation vient d'être vérifiée, pour que les autres passent avant elle au tour suivant. */
+    public function touch(int $id): void
+    {
+        \Db::getInstance()->update('comnpay_transaction', ['date_upd' => date('Y-m-d H:i:s')], '`id_comnpay_transaction` = ' . (int) $id);
+    }
+
+    /**
      * Réserve la transaction pour traitement. Retourne false si une autre requête l'a déjà prise
      * ou si elle est dans un état final.
      */

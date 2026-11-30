@@ -55,6 +55,10 @@ final class Notifier
             'fr' => ['Remboursement à vérifier', 'ComNpay n\'a pas répondu clairement à une demande de remboursement de %amount%. Il a peut-être été effectué. Vérifiez dans le back-office ComNpay, puis indiquez le résultat sur la fiche commande.'],
             'en' => ['Refund to be checked', 'ComNpay did not answer clearly to a refund request of %amount%. It may have been carried out. Check in the ComNpay back office, then record the outcome on the order page.'],
         ],
+        'preauthorization_pending' => [
+            'fr' => ['Pré-autorisation en attente d\'encaissement', 'Cette commande est autorisée depuis %detail% jours (%amount%) et n\'a été ni encaissée ni annulée. Une pré-autorisation expire au bout de quelques jours : passé ce délai, la carte du client ne peut plus être débitée. Encaissez-la ou annulez-la depuis la fiche commande.'],
+            'en' => ['Pre-authorisation waiting to be captured', 'This order has been authorised for %detail% days (%amount%) and has been neither captured nor cancelled. A pre-authorisation expires after a few days: beyond that, the customer\'s card can no longer be charged. Capture or cancel it from the order page.'],
+        ],
         'slip_refund_failed' => [
             'fr' => ['Avoir créé mais client non remboursé', 'Un avoir de %amount% a été créé dans PrestaShop, mais ComNpay n\'a pas remboursé le client : %detail%. Remboursez-le depuis l\'encart ComNpay de la fiche commande.'],
             'en' => ['Credit slip created but customer not refunded', 'A credit slip of %amount% was created in PrestaShop, but ComNpay did not refund the customer: %detail%. Refund them from the ComNpay panel on the order page.'],
@@ -114,6 +118,21 @@ final class Notifier
             '{amount}' => self::amount($transaction),
             '{environment}' => (string) $transaction['environment'],
         ], $to, null, $reference);
+    }
+
+    /**
+     * Cette alerte est-elle déjà partie ? Permet d'éviter un travail inutile avant de la préparer.
+     *
+     * @param array<string, mixed> $transaction
+     */
+    public function alreadyAlerted(string $type, array $transaction, string $key = ''): bool
+    {
+        $alertKey = substr('alert:' . $type . ':' . $transaction['reference'] . ':' . $key, 0, 191);
+
+        return (bool) \Db::getInstance()->getValue(
+            'SELECT 1 FROM `' . _DB_PREFIX_ . 'comnpay_alert` WHERE `alert_key` = \'' . pSQL($alertKey) . '\'',
+            false
+        );
     }
 
     /**
