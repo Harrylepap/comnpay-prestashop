@@ -41,8 +41,11 @@ jobs:
       - name: Copier le module sur develop
         # La liste d'exclusions est celle de l'outillage : elle doit rester identique aux
         # attributs export-ignore de .gitattributes.
+        # --checksum compare le contenu. Sans lui, rsync se fie à la taille et à la date, et deux
+        # fichiers de même taille extraits à la même seconde passent pour identiques : un passage
+        # de la version 0.7.2 à 0.7.3 était ignoré.
         run: |
-          rsync -a --delete \
+          rsync -a --delete --checksum \
             --exclude='/.git' \
             --exclude='/.github' \
             --exclude='/.gitattributes' \
