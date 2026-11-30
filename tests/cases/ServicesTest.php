@@ -5,6 +5,7 @@ use Afone\Comnpay\Log\Logger;
 use Afone\Comnpay\Repository\RefundRepository;
 use Afone\Comnpay\Repository\TransactionRepository;
 use Afone\Comnpay\Service\CaptureService;
+use Afone\Comnpay\Service\IpnProcessor;
 use Afone\Comnpay\Service\ReconciliationService;
 use Afone\Comnpay\Service\RefundService;
 
@@ -85,6 +86,25 @@ T::test('notification : rejets et refus sans création de commande', function ()
     $acceptedAfterRefusal = $gateway->buildNotification(Settings::ENV_HOMOLOGATION, $other['reference'], 30.0, true);
     T::same(409, $processor->process($acceptedAfterRefusal)[0], 'un accord après un refus n\'est pas traité automatiquement');
     T::same('refused', T::status($other['reference']));
+});
+
+T::test('notification : en 3 fois, le montant notifié est celui de la première échéance', function () use ($module) {
+    T::ok(IpnProcessor::amountMatches('P3F', 57.44, 19.14), 'cas relevé en homologation : 57,44 € notifiés 19,14 €');
+    T::ok(IpnProcessor::amountMatches('P3F', 57.44, 19.15), 'arrondi au plus proche');
+    T::ok(IpnProcessor::amountMatches('P3F', 60.00, 20.00), 'division exacte');
+    T::ok(IpnProcessor::amountMatches('P3F', 57.44, 57.44), 'montant complet');
+    T::ok(!IpnProcessor::amountMatches('P3F', 57.44, 19.00), 'échéance trop faible');
+    T::ok(!IpnProcessor::amountMatches('P3F', 57.44, 28.72), 'moitié de la commande');
+    T::ok(!IpnProcessor::amountMatches('D', 57.44, 19.14), 'un débit immédiat exige le montant complet');
+    T::ok(!IpnProcessor::amountMatches('PA', 57.44, 19.14), 'une pré-autorisation aussi');
+    T::ok(IpnProcessor::amountMatches('D', 19.12, 19.12));
+
+    $processor = $module->ipnProcessor();
+    $gateway = $module->gateway();
+    $transaction = comnpay_test_transaction('pending', 57.44, 'P3F');
+    $wrong = $gateway->buildNotification(Settings::ENV_HOMOLOGATION, $transaction['reference'], 10.00, true);
+    T::same([400, 'amount mismatch'], $processor->process($wrong), 'une échéance incohérente reste refusée');
+    T::same('error', T::status($transaction['reference']));
 });
 
 T::test('remboursement : accepté, partiel puis solde', function () {
