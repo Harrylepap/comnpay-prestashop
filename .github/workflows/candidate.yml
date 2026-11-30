@@ -1,0 +1,74 @@
+name: Release candidate
+
+# Chaque fusion dans develop publie une pré-version vX.Y.Z-rc.N avec son comnpay.zip.
+# X.Y.Z est le numéro déclaré dans comnpay.php ; N augmente à chaque fusion.
+# Une pré-version n'est jamais « la dernière version » : le lien de téléchargement des utilisateurs ne bouge pas.
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: write
+
+jobs:
+  preparation:
+    name: Numéro de la candidate
+    runs-on: ubuntu-latest
+    outputs:
+      publier: ${{ steps.calcul.outputs.publier }}
+      etiquette: ${{ steps.calcul.outputs.etiquette }}
+      version: ${{ steps.calcul.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculer l'étiquette
+        id: calcul
+        run: |
+          version=$(sed -n "s/.*\$this->version = '\([0-9.]*\)'.*/\1/p" comnpay.php)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::notice::La version $version est déjà publiée : pas de release candidate. Augmenter \$this->version pour ouvrir le cycle suivant."
+            echo "publier=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git tag --points-at HEAD | grep -q -- "^v$version-rc\."; then
+            echo "::notice::Ce commit porte déjà une release candidate."
+            echo "publier=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          numero=$(( $(git tag -l "v$version-rc.*" | wc -l) + 1 ))
+          echo "etiquette=v$version-rc.$numero" >> "$GITHUB_OUTPUT"
+          echo "publier=true" >> "$GITHUB_OUTPUT"
+          echo "Candidate à publier : v$version-rc.$numero"
+
+  verification:
+    name: Vérification
+    needs: preparation
+    if: needs.preparation.outputs.publier == 'true'
+    uses: ./.github/workflows/verification.yml
+
+  publication:
+    name: Publier la candidate
+    needs: [preparation, verification]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire l'archive
+        run: git archive --format=zip --prefix=comnpay/ -o comnpay.zip HEAD
+
+      - name: Publier la pré-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETTE: ${{ needs.preparation.outputs.etiquette }}
+          VERSION: ${{ needs.preparation.outputs.version }}
+        run: |
+          gh release create "$ETIQUETTE" comnpay.zip \
+            --target "$GITHUB_SHA" \
+            --title "$ETIQUETTE" \
+            --prerelease \
+            --notes "Release candidate de la version $VERSION, construite depuis develop. À installer sur une boutique de test pour validation avant la livraison sur main."
