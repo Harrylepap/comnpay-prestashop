@@ -144,9 +144,19 @@ jobs:
           fi
 
           if [ "$CIBLE" = "main" ]; then
-            # Toute fusion dans main est une livraison : il lui faut un numéro neuf, supérieur au précédent.
+            # Une fusion qui touche au code est une livraison : il lui faut un numéro neuf, supérieur
+            # au précédent. Une fusion qui ne touche qu'à la documentation (fichiers .md) ou aux
+            # automatismes garde son numéro : rien n'est publié, l'archive distribuée ne change pas.
             if [ "$deja_publiee" = "true" ]; then
-              echo "::error::La version $version est déjà publiée. Augmenter \$this->version dans comnpay.php."
+              code=$(git diff --name-only "v$version" HEAD -- . \
+                ':(exclude)*.md' ':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore')
+              if [ -z "$code" ]; then
+                echo "::notice::Seule la documentation change depuis la version $version : aucune version ne sera publiée."
+                exit 0
+              fi
+              echo "::error::La version $version est déjà publiée et le code a changé depuis. Augmenter \$this->version dans comnpay.php."
+              echo "Fichiers modifiés depuis v$version :"
+              echo "$code"
               exit 1
             fi
             if [ -n "$derniere" ] && [ "$(printf '%s\n%s\n' "$derniere" "$version" | sort -V | tail -1)" != "$version" ]; then
