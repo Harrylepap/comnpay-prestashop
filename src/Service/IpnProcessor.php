@@ -117,7 +117,7 @@ final class IpnProcessor
         }
 
         if (isset($payload[HostedPage::IPN_AMOUNT])
-            && HostedPage::formatAmount((float) $payload[HostedPage::IPN_AMOUNT]) !== HostedPage::formatAmount((float) $transaction['amount'])
+            && !self::amountMatches((string) $transaction['type'], (float) $transaction['amount'], (float) $payload[HostedPage::IPN_AMOUNT])
         ) {
             $this->transactions->markError($id);
             $this->logger->error(self::CHANNEL, 'Montant notifié différent du montant attendu', [
@@ -189,6 +189,25 @@ final class IpnProcessor
     /**
      * @param array<string, mixed> $transaction
      */
+    /**
+     * Le montant notifié correspond-il à la transaction ?
+     *
+     * Pour un débit ou une pré-autorisation, ComNpay notifie le montant de la commande.
+     * Pour un paiement en 3 fois, il notifie le montant de la première échéance, seule débitée
+     * à ce moment : le tiers de la commande, à l'arrondi près (57,44 € donnent 19,14 €).
+     */
+    public static function amountMatches(string $type, float $expected, float $notified): bool
+    {
+        $expectedCents = (int) round($expected * 100);
+        $notifiedCents = (int) round($notified * 100);
+
+        if ($notifiedCents === $expectedCents) {
+            return true;
+        }
+
+        return $type === Settings::TYPE_THREE_TIMES && abs($notifiedCents * 3 - $expectedCents) <= 3;
+    }
+
     private function createOrder(array $transaction, int $stateId): int
     {
         $idCart = (int) $transaction['id_cart'];
