@@ -1,0 +1,161 @@
+name: Vérification
+
+# Vérifie le module à chaque demande de fusion vers outillage, develop ou main.
+# Les flux de release candidate et de publication le rappellent avant de publier.
+#
+# Le même fichier sert dans toutes les branches. Dans outillage, les tests et l'environnement
+# Docker sont sur place. Dans develop et main, qui ne portent que le module, ils sont pris dans
+# la branche outillage le temps de l'exécution.
+on:
+  pull_request:
+    branches: [outillage, develop, main]
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  syntaxe:
+    name: Syntaxe PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Vérifier la syntaxe de chaque fichier PHP
+        run: |
+          status=0
+          while IFS= read -r -d '' file; do
+            php -l "$file" > /dev/null || status=1
+          done < <(find . -name '*.php' -not -path './.git/*' -print0)
+          exit $status
+
+  tests:
+    name: Tests dans une boutique PrestaShop
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prendre l'outillage dans sa branche s'il n'est pas sur place
+        run: |
+          if [ -f docker-compose.yml ]; then
+            echo "Outillage présent dans cette branche."
+            exit 0
+          fi
+          git clone --quiet --depth 1 --branch outillage "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/outillage"
+          cp "$RUNNER_TEMP/outillage/docker-compose.yml" .
+          cp -r "$RUNNER_TEMP/outillage/tests" .
+          echo "Outillage pris dans la branche outillage."
+
+      - name: Rendre le module accessible en écriture au conteneur
+        run: chmod -R a+rwX .
+
+      - name: Démarrer la boutique
+        run: docker compose up -d db prestashop
+
+      - name: Attendre la fin de l'installation de PrestaShop
+        run: |
+          for attempt in $(seq 1 120); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ || true)
+            if [ "$code" = "200" ] || [ "$code" = "302" ]; then
+              echo "Boutique prête après $attempt essais."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "La boutique n'a pas démarré à temps."
+          docker compose logs --tail 80 prestashop
+          exit 1
+
+      - name: Installer le module
+        run: docker compose exec -T -u www-data prestashop php bin/console prestashop:module install comnpay --env=prod --no-debug
+
+      - name: Renseigner un terminal de test
+        # Valeurs fictives : les tests n'appellent jamais ComNpay, mais la signature a besoin d'une clé.
+        run: |
+          docker compose exec -T -u www-data prestashop php bin/console prestashop:config set COMNPAY_TPE_HOMOLOGATION --value CI-000-000 --env=prod --no-debug
+          docker compose exec -T -u www-data prestashop php bin/console prestashop:config set COMNPAY_SECRET_HOMOLOGATION --value cle-de-test-ci --env=prod --no-debug
+
+      - name: Lancer les tests
+        run: docker compose exec -T -u www-data prestashop php modules/comnpay/tests/run.php --with-orders
+
+      - name: Journaux de la boutique en cas d'échec
+        if: failure()
+        run: docker compose logs --tail 150 prestashop
+
+  archive:
+    name: Contenu de l'archive distribuée
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire l'archive comme pour une version
+        run: git archive --format=zip --prefix=comnpay/ -o comnpay.zip HEAD
+
+      - name: Vérifier qu'elle contient le module et rien d'autre
+        run: |
+          unzip -Z1 comnpay.zip > contenu.txt
+          grep -qx 'comnpay/comnpay.php' contenu.txt
+          grep -qx 'comnpay/translations/fr.php' contenu.txt
+          if grep -E '^comnpay/(tests|docs|\.github)/|^comnpay/(docker-compose\.yml|\.env\.example|CONTRIBUTING\.md)$' contenu.txt; then
+            echo "::error::L'archive contient de l'outillage de développement."
+            exit 1
+          fi
+          echo "$(wc -l < contenu.txt) fichiers dans l'archive."
+
+  version:
+    name: Numéro de version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Contrôler le numéro de version déclaré dans le module
+        env:
+          CIBLE: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --tags origin
+          version=$(sed -n "s/.*\$this->version = '\([0-9.]*\)'.*/\1/p" comnpay.php)
+          derniere=$(git tag -l 'v[0-9]*' | grep -v -- '-rc' | sed 's/^v//' | sort -V | tail -1)
+          echo "Version du module : $version — dernière version publiée : ${derniere:-aucune}"
+
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Le numéro de version « $version » n'est pas de la forme X.Y.Z."
+            exit 1
+          fi
+
+          deja_publiee=false
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            deja_publiee=true
+          fi
+
+          if [ "$CIBLE" = "main" ]; then
+            # Toute fusion dans main est une livraison : il lui faut un numéro neuf, supérieur au précédent.
+            if [ "$deja_publiee" = "true" ]; then
+              echo "::error::La version $version est déjà publiée. Augmenter \$this->version dans comnpay.php."
+              exit 1
+            fi
+            if [ -n "$derniere" ] && [ "$(printf '%s\n%s\n' "$derniere" "$version" | sort -V | tail -1)" != "$version" ]; then
+              echo "::error::La version $version est inférieure à la dernière version publiée ($derniere)."
+              exit 1
+            fi
+            if [ ! -f "upgrade/upgrade-$version.php" ]; then
+              echo "::notice::Pas de script upgrade/upgrade-$version.php. C'est normal si ni le schéma ni les réglages ne changent."
+            fi
+          elif [ "$deja_publiee" = "true" ]; then
+            echo "::notice::Le module porte encore la version $version, déjà publiée : aucune release candidate ne sera produite tant que le numéro n'est pas augmenté."
+          fi
