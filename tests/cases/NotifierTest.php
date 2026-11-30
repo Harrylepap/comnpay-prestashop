@@ -55,6 +55,90 @@ T::test('alertes : destinataire, contenu et envoi unique', function () {
     });
 });
 
+T::test('alertes : pré-autorisation en attente depuis trop longtemps', function () use ($module) {
+    $sent = [];
+    $previousNotifier = $module->notifierOverride;
+    $previousApi = $module->apiClientOverride;
+    $module->notifierOverride = comnpay_test_notifier($sent);
+
+    $stale = comnpay_test_transaction('authorized', 38.24, 'PA');
+    $closed = comnpay_test_transaction('authorized', 38.24, 'PA');
+    $recent = comnpay_test_transaction('authorized', 38.24, 'PA');
+    T::age($stale['reference'], 6 * 86400 + 60);
+    T::age($closed['reference'], 9 * 86400);
+    T::age($recent['reference'], 2 * 86400);
+
+    // La doublure répond selon la référence demandée : seul le dossier « closed » a été encaissé chez ComNpay.
+    $api = new class($closed['reference']) implements \Afone\Comnpay\Gateway\ApiClient {
+        private $closedReference;
+
+        public function __construct(string $closedReference)
+        {
+            $this->closedReference = $closedReference;
+        }
+
+        public function findPreauthorizations(string $environment, string $reference): array
+        {
+            return FakeApiClient::rows([$reference === $this->closedReference
+                ? ['fileNumber' => 'PA-CLOS', 'amount' => 3824, 'status' => 'CLOSURE_OK', 'transactions' => [['ok' => 1, 'amount' => 3824]]]
+                : ['fileNumber' => 'PA-OUVERT', 'amount' => 3824, 'status' => 'OPEN_OK']]);
+        }
+
+        public function refund(string $environment, string $reference, int $amountInCents): array
+        {
+            return FakeApiClient::unknown();
+        }
+
+        public function findPayments(string $environment, string $reference): array
+        {
+            return FakeApiClient::unknown();
+        }
+
+        public function findInstallmentFiles(string $environment, string $reference): array
+        {
+            return FakeApiClient::unknown();
+        }
+
+        public function closePreauthorization(string $environment, string $fileNumber, string $reference, int $amountInCents): array
+        {
+            return FakeApiClient::unknown();
+        }
+    };
+    $module->apiClientOverride = $api;
+
+    $mine = function () use (&$sent, $stale, $closed, $recent): array {
+        $references = [$stale['reference'], $closed['reference'], $recent['reference']];
+
+        return array_values(array_filter($sent, function ($message) use ($references) {
+            return in_array($message['vars']['{transaction_reference}'], $references, true);
+        }));
+    };
+
+    try {
+        T::withConfig([Settings::KEY_ALERTS_ENABLED => 1, Settings::KEY_ALERT_EMAIL => 'compta@exemple.test', Settings::KEY_PREAUTH_ALERT_DAYS => 5], function () use ($module, $mine, $stale, $closed) {
+            $module->alertStalePreauthorizations(500);
+            $alerts = $mine();
+            T::same(1, count($alerts), 'une seule alerte : ni le dossier récent, ni celui déjà encaissé chez ComNpay');
+            T::same($stale['reference'], $alerts[0]['vars']['{transaction_reference}']);
+            T::ok(strpos($alerts[0]['vars']['{alert_message}'], '6') !== false, 'le nombre de jours figure dans le message');
+            T::ok(strpos($alerts[0]['vars']['{alert_message}'], '%') === false, 'toutes les variables du texte sont remplacées');
+            T::same('paid', T::status($closed['reference']), 'le dossier clos chez ComNpay est repris au lieu d\'être signalé');
+
+            $module->alertStalePreauthorizations(500);
+            T::same(1, count($mine()), 'l\'alerte ne part qu\'une fois par commande');
+        });
+
+        T::withConfig([Settings::KEY_ALERTS_ENABLED => 1, Settings::KEY_PREAUTH_ALERT_DAYS => 0], function () use ($module, $recent, $mine) {
+            T::age($recent['reference'], 30 * 86400);
+            T::same(0, $module->alertStalePreauthorizations(500), 'délai à 0 : aucune alerte');
+            T::same(1, count($mine()));
+        });
+    } finally {
+        $module->notifierOverride = $previousNotifier;
+        $module->apiClientOverride = $previousApi;
+    }
+});
+
 T::test('alertes : échéance refusée et remboursement douteux préviennent le commerçant', function () {
     $sent = [];
     $notifier = comnpay_test_notifier($sent);
