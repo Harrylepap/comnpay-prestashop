@@ -101,4 +101,4 @@ La désinstallation retire le module et ses écrans. Elle conserve volontairemen
 
 ## Développement
 
-Le dépôt contient aussi un environnement Docker, une suite de tests et une intégration continue, absents de l'archive distribuée. Voir [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md) et [CONTRIBUTING.md](CONTRIBUTING.md).
+Les branches `main` et `develop` ne contiennent que le module. L'environnement de développement, les tests et leur documentation vivent dans la branche [`outillage`](../../tree/outillage) du même dépôt.
