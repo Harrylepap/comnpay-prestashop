@@ -1,0 +1,11 @@
+Hello {firstname} {lastname},
+
+We have received your order {order_name}, for a total of {amount}.
+
+Your card has been authorised for this amount, but it has not been charged yet. It will be charged when your order is shipped.
+
+Should the order be cancelled before shipping, the authorisation would be released and you would not be charged.
+
+Thank you for your order.
+
+{shop_name}

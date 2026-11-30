@@ -1,0 +1,12 @@
+{alert_title}
+
+{alert_message}
+
+ComNpay transaction: {transaction_reference}
+Order: {order_name}
+Amount: {amount}
+Environment: {environment}
+
+The full exchange with ComNpay is available in the back office: Payment > ComNpay logs.
+
+{shop_name}
