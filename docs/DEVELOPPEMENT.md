@@ -102,7 +102,7 @@ Le réglage « Simuler la notification (IPN) » fait valider la commande par le 
 
 ### Recevoir les vraies notifications sur un poste local
 
-ComNpay n'appelle que les domaines déclarés dans son espace marchand, et ne peut pas joindre `localhost`. Pour voir arriver de vraies notifications, l'environnement Docker fournit un tunnel Cloudflare jetable, sans compte ni nom de domaine.
+ComNpay ne peut pas joindre `localhost` : il répond `403 (Forbidden)` à chaque tentative, visible dans l'historique des appels d'IPN de son espace marchand. Pour voir arriver de vraies notifications, l'environnement Docker fournit un tunnel Cloudflare jetable, sans compte ni nom de domaine.
 
 1. Démarrer le tunnel et relever son adresse :
    ```bash
@@ -110,11 +110,11 @@ ComNpay n'appelle que les domaines déclarés dans son espace marchand, et ne pe
    docker compose logs tunnel | grep trycloudflare.com
    ```
 2. Dans la configuration du module, section **Homologation**, saisir cette adresse dans « Adresse publique de notification (IPN) ».
-3. Dans l'espace marchand ComNpay, **Paramétrage → Mes URLs**, autoriser le domaine du tunnel, sans `https://`.
+Le module annonce alors cette adresse à ComNpay, à la place du domaine de la boutique. L'historique des appels d'IPN, dans **Paramétrage → Mes URLs** de l'espace marchand ComNpay, montre le code de réponse de chaque notification.
 
-Le module annonce alors cette adresse à ComNpay, à la place du domaine de la boutique. L'historique des appels d'IPN, sur le même écran de ComNpay, montre le code de réponse de chaque notification.
+Déclarer le domaine du tunnel dans « Autoriser un domaine pour IPN » n'a pas été nécessaire lors des essais : les notifications sont arrivées sur un domaine jamais déclaré.
 
-L'adresse change à chaque démarrage du tunnel : il faut alors reprendre les étapes 2 et 3. Tant qu'il tourne, la boutique locale est joignable depuis Internet. L'arrêter à la fin des essais : `docker compose --profile tunnel down` arrête tout, `docker compose stop tunnel tunnel-relais` le tunnel seul.
+L'adresse change à chaque démarrage du tunnel : il faut alors reprendre l'étape 2. Tant qu'il tourne, la boutique locale est joignable depuis Internet. L'arrêter à la fin des essais : `docker compose --profile tunnel down` arrête tout, `docker compose stop tunnel tunnel-relais` le tunnel seul.
 
 Le service `tunnel-relais` présente à PrestaShop le domaine de la boutique. Sans lui, PrestaShop redirige toute requête arrivée sous un autre domaine que le sien, et la notification n'atteint jamais le module.
 
@@ -236,14 +236,14 @@ Le protocole est isolé dans `src/Gateway/` : `Signer.php` (champ `sec`), `Hoste
 | Élément | État de la vérification |
 |---|---|
 | Formulaire signé, types D, PA et P3F | accepté par la page d'homologation (30/11/2026) |
-| Signature d'une notification réelle, paiement accepté | reconnue (27/11/2026) |
+| Signature d'une notification réelle, paiement accepté | reconnue (27/11/2026) ; commande créée par une notification réelle, pour un débit, une pré-autorisation et un 3 fois (30/11/2026) |
 | Remboursement total et partiel | accepté par l'API d'homologation (30/11/2026) |
 | Recherche de transaction (rattrapage) | vérifiée sur de vrais paiements d'homologation (30/11/2026) |
-| Notification d'un paiement refusé | jamais observée en réel |
+| Notification d'un paiement refusé | reçue et traitée : abandon, authentification refusée, délai trop court entre deux paiements (30/11/2026) |
 | Paiement complet avec les noms de champs de la documentation | débité et rattrapé au retour du client (30/11/2026) |
 | Pré-autorisation : ouverture, rattrapage, encaissement total | vérifiés en homologation (30/11/2026) |
-| Pré-autorisation : annulation, encaissement partiel | jamais faits en réel |
-| Paiement en 3 fois | payé et rattrapé en homologation (30/11/2026) ; refus sous 50 € et pour une carte expirant trop tôt |
+| Pré-autorisation : annulation, encaissement partiel | acceptés par l'API d'homologation (30/11/2026), appelés par les services du module ; les boutons du back-office n'ont pas été cliqués |
+| Paiement en 3 fois | payé, notifié et rattrapé en homologation (30/11/2026) ; la notification porte le montant de la première échéance ; refus sous 50 € et pour une carte expirant trop tôt |
 | Échéancier du 3 fois | lu chez ComNpay sur un vrai dossier (30/11/2026) ; échéance refusée jamais observée en réel |
 | Remboursement d'un paiement en 3 fois | refusé au-delà du montant débité, accepté en deçà (30/11/2026) |
 | E-mails | reçus et relus dans Mailpit (30/11/2026) ; jamais envoyés par un vrai serveur de messagerie |

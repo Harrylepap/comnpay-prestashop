@@ -59,7 +59,7 @@ class Comnpay extends PaymentModule
     {
         $this->name = 'comnpay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.7.4';
+        $this->version = '0.7.5';
         $this->author = 'Afone Paiement';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -932,7 +932,7 @@ class Comnpay extends PaymentModule
                         'type' => 'text',
                         'label' => $this->l('Public notification URL (IPN)'),
                         'name' => Settings::KEY_IPN_PUBLIC_URL,
-                        'desc' => $this->l('Test environment only, ignored in production. To be filled in when ComNpay cannot reach the domain of this shop, for example on a local machine opened through a tunnel: https://example.trycloudflare.com. The module then gives this address to ComNpay for its notifications. The domain must also be authorised in your ComNpay merchant area. Leave empty otherwise.'),
+                        'desc' => $this->l('Test environment only, ignored in production. To be filled in when ComNpay cannot reach the domain of this shop, for example on a local machine opened through a tunnel: https://example.trycloudflare.com. The module then gives this address to ComNpay for its notifications. Leave empty otherwise.'),
                     ],
                 ],
                 'submit' => ['title' => $this->l('Save')],

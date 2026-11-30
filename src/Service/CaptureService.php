@@ -69,6 +69,7 @@ final class CaptureService
 
         $this->transactions->markCaptured((int) $transaction['id_comnpay_transaction'], $authorized, $amount);
         $this->changeOrderState((int) $transaction['id_order'], $this->paidStateId, $idEmployee, (string) $transaction['reference']);
+        $this->recordCapturedPayment((int) $transaction['id_order'], $amount, (string) $transaction['reference']);
 
         return [true, 'Paiement encaissé.'];
     }
@@ -143,6 +144,50 @@ final class CaptureService
         $this->logger->info(self::CHANNEL, $cents > 0 ? 'Paiement encaissé' : 'Pré-autorisation annulée', $context, $reference);
 
         return [true, ''];
+    }
+
+    /**
+     * Fait porter à la commande le montant réellement encaissé.
+     *
+     * En passant la commande à l'état payé, PrestaShop enregistre de lui-même un paiement du
+     * montant total. Après un encaissement partiel ce serait faux : le paiement est ramené au
+     * montant encaissé, et la fiche commande signale alors l'écart avec le total. Le total de
+     * la commande, lui, ne change pas : c'est ce qui a été commandé et facturé.
+     */
+    private function recordCapturedPayment(int $idOrder, float $amount, string $reference): void
+    {
+        try {
+            $order = new \Order($idOrder);
+            if (!\Validate::isLoadedObject($order)) {
+                return;
+            }
+
+            $payments = $order->getOrderPayments();
+            if (count($payments) === 0) {
+                $order->addOrderPayment($amount, null, $reference);
+
+                return;
+            }
+            if (count($payments) > 1) {
+                $this->logger->warning(self::CHANNEL, 'Plusieurs paiements enregistrés sur la commande : montant encaissé non reporté', ['paiements' => count($payments)], $reference);
+
+                return;
+            }
+
+            $payment = $payments[0];
+            if ((string) $payment->transaction_id === '') {
+                $payment->transaction_id = $reference;
+            }
+            $payment->amount = $amount;
+            $payment->update();
+
+            if (abs((float) $order->total_paid_real - $amount) > 0.001) {
+                $order->total_paid_real = $amount;
+                $order->update();
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error(self::CHANNEL, 'Encaissement fait chez ComNpay mais montant non reporté sur la commande : ' . $e->getMessage(), [], $reference);
+        }
     }
 
     private function changeOrderState(int $idOrder, int $stateId, int $idEmployee, string $reference): void

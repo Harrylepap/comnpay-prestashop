@@ -123,6 +123,40 @@ T::test('[commande] pré-autorisation : commande en attente puis encaissement', 
     T::same($settings->paidStateId(), comnpay_test_order_state((int) $authorized['id_order']), 'commande passée à l\'état payé');
 });
 
+T::test('[commande] pré-autorisation : la commande porte le montant réellement encaissé', function () use ($module) {
+    $settings = $module->settings();
+    $payments = function (int $idOrder): array {
+        $order = new Order($idOrder);
+
+        return [array_map(function ($payment) { return round((float) $payment->amount, 2); }, $order->getOrderPayments()), round((float) $order->total_paid_real, 2), round((float) $order->total_paid, 2)];
+    };
+    $authorize = function () use ($module): array {
+        $transaction = comnpay_test_cart_transaction(Settings::TYPE_PREAUTHORIZATION);
+        $module->ipnProcessor()->process($module->gateway()->buildNotification(Settings::ENV_HOMOLOGATION, $transaction['reference'], (float) $transaction['amount'], true));
+
+        return $module->transactions()->findByReference($transaction['reference']);
+    };
+    $service = function () use ($settings): CaptureService {
+        $api = (new FakeApiClient())
+            ->willReturn('findPreauthorizations', FakeApiClient::rows([['fileNumber' => 'PA-TEST', 'status' => 'OPEN_OK']]))
+            ->willReturn('closePreauthorization', FakeApiClient::operation(true, '000', 'Traitement ok'));
+
+        return new CaptureService($api, new TransactionRepository(), new Logger('debug', 0), $settings->paidStateId());
+    };
+
+    $partial = $authorize();
+    $total = round((float) $partial['amount'], 2);
+    T::same([[], 0.0, $total], $payments((int) $partial['id_order']), 'rien n\'est payé tant que rien n\'est encaissé');
+    T::same(true, $service()->capture($partial, 10.0, 1)[0]);
+    T::same([[10.0], 10.0, $total], $payments((int) $partial['id_order']), 'encaissement partiel : un paiement du montant encaissé, total de la commande inchangé');
+    $payment = (new Order((int) $partial['id_order']))->getOrderPayments()[0];
+    T::same($partial['reference'], $payment->transaction_id, 'le paiement porte la référence ComNpay');
+
+    $full = $authorize();
+    T::same(true, $service()->capture($full, (float) $full['amount'], 1)[0]);
+    T::same([[$total], $total, $total], $payments((int) $full['id_order']), 'encaissement total : paiement du montant de la commande');
+});
+
 T::test('[commande] remboursement total : la commande passe à l\'état remboursé', function () use ($module) {
     $settings = $module->settings();
     $transaction = comnpay_test_cart_transaction();
