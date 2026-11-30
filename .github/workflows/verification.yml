@@ -3,9 +3,9 @@ name: Vérification
 # Vérifie le module à chaque demande de fusion vers outillage, develop ou main.
 # Les flux de release candidate et de publication le rappellent avant de publier.
 #
-# Le même fichier sert dans toutes les branches. Dans outillage, les tests et l'environnement
-# Docker sont sur place. Dans develop et main, qui ne portent que le module, ils sont pris dans
-# la branche outillage le temps de l'exécution.
+# develop et main ne portent que le module : les tests et l'environnement Docker sont pris dans
+# la branche outillage le temps de l'exécution, et la vérification « Module seul » refuse tout
+# fichier d'outillage qui tenterait d'entrer ici.
 on:
   pull_request:
     branches: [outillage, develop, main]
@@ -115,6 +115,29 @@ jobs:
             exit 1
           fi
           echo "$(wc -l < contenu.txt) fichiers dans l'archive."
+
+  module-seul:
+    name: Module seul
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuser tout fichier d'outillage
+        # develop et main ne portent que le module. L'outillage ne doit jamais y entrer, même par
+        # une demande de fusion ouverte directement depuis la branche outillage : le module passe
+        # par la branche module/depuis-outillage, que l'automatisme prépare sans l'outillage.
+        run: |
+          trouves=""
+          for chemin in tests docs docker-compose.yml .env.example CONTRIBUTING.md; do
+            if [ -e "$chemin" ]; then
+              trouves="$trouves $chemin"
+            fi
+          done
+          if [ -n "$trouves" ]; then
+            echo "::error::Cette branche ne doit contenir que le module. Outillage trouvé :$trouves. Ne pas fusionner outillage directement : proposer la branche module/depuis-outillage."
+            exit 1
+          fi
+          echo "Aucun fichier d'outillage : la branche ne contient que le module."
 
   version:
     name: Numéro de version
