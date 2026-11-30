@@ -1,13 +1,14 @@
-# Réglages locaux du docker-compose
-.env
+# Fichiers générés par PrestaShop à la racine du module
+/config.xml
+/config_*.xml
+
+# Branche « outillage » dépliée à côté du module (git worktree), et point de montage de ses tests
+/outillage/
+/tests/
 
 # Environnements de développement
 .idea/
 .vscode/
-
-# Fichiers générés par PrestaShop à la racine du module
-/config.xml
-/config_*.xml
 
 # Archive construite à la main
 /comnpay.zip
