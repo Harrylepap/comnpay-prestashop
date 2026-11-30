@@ -1,14 +1,14 @@
 name: Module vers outillage
 
-# La branche outillage doit toujours porter le dernier module. Quand develop reçoit un changement
-# qui ne vient pas d'elle (correctif urgent reporté depuis main, par exemple), ce flux le reporte
-# sur la branche « module/vers-outillage », prête à être proposée à outillage.
+# La branche outillage doit toujours porter le dernier module. Ce flux y reporte, sans
+# intervention, tout changement du module arrivé sur main ou develop.
 #
-# Comme dans l'autre sens, la demande de fusion est ouverte par une personne : le lien est donné
-# dans le résumé de l'exécution.
+# Dans le parcours ordinaire il n'a rien à faire : ce qui atteint main vient d'outillage, qui le
+# porte déjà. Il agit quand un changement est entré sans passer par elle, une correction
+# urgente partie de main par exemple.
 on:
   push:
-    branches: [develop]
+    branches: [main, develop]
 
 concurrency:
   group: module-vers-outillage
@@ -17,15 +17,12 @@ concurrency:
 permissions:
   contents: write
 
-env:
-  BRANCHE: module/vers-outillage
-
 jobs:
   report:
-    name: Reporter le changement
+    name: Reporter le module dans outillage
     runs-on: ubuntu-latest
     steps:
-      - name: Récupérer develop
+      - name: Récupérer la branche poussée
         uses: actions/checkout@v4
         with:
           path: source
@@ -40,10 +37,11 @@ jobs:
 
       - name: Reporter le changement du module
         env:
-          GH_TOKEN: ${{ github.token }}
           AVANT: ${{ github.event.before }}
+          ORIGINE: ${{ github.ref_name }}
         run: |
-          depot="https://github.com/${GITHUB_REPOSITORY}"
+          # Les automatismes et les fichiers de configuration git diffèrent d'une branche à l'autre :
+          # ils ne font pas partie du module.
           exclusions=(':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore')
 
           if ! git -C source cat-file -e "$AVANT^{commit}" 2> /dev/null; then
@@ -51,44 +49,55 @@ jobs:
             exit 0
           fi
 
-          # Seul ce que cette poussée a changé dans le module est reporté : outillage peut porter
-          # des fonctionnalités que develop n'a pas encore, et il ne faut pas les défaire.
+          # Seul ce que cette poussée a changé est reporté. outillage peut porter des
+          # fonctionnalités que main et develop n'ont pas encore, et il ne faut pas les défaire.
           git -C source diff --binary "$AVANT" "$GITHUB_SHA" -- . "${exclusions[@]}" > "$RUNNER_TEMP/module.patch"
           if [ ! -s "$RUNNER_TEMP/module.patch" ]; then
-            echo "Cette poussée ne change pas le module : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Cette poussée sur $ORIGINE ne change pas le module : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           cd cible
           if git apply --check --reverse "$RUNNER_TEMP/module.patch" 2> /dev/null; then
-            echo "Outillage porte déjà ce changement (il en venait) : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "outillage porte déjà ce module (il en venait) : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          git switch --quiet -C "$BRANCHE"
           if ! git apply --3way --index "$RUNNER_TEMP/module.patch"; then
-            echo "::error::Le changement de develop ne s'applique pas proprement sur outillage. Le reporter à la main."
+            {
+              echo "### Report impossible"
+              echo
+              echo "Le changement de \`$ORIGINE\` entre en conflit avec ce que porte \`outillage\`. Le reporter à la main :"
+              echo
+              echo '```sh'
+              echo "git switch outillage && git pull"
+              echo "git diff $AVANT $GITHUB_SHA -- . ':(exclude).github' ':(exclude).gitattributes' ':(exclude).gitignore' | git apply --3way"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Le changement de $ORIGINE ne s'applique pas proprement sur outillage. Voir le résumé."
             exit 1
+          fi
+
+          if git diff --cached --quiet; then
+            echo "outillage porte déjà ce module : rien à reporter." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
 
           git config user.name "$(git -C ../source log -1 --format=%an "$GITHUB_SHA")"
           git config user.email "$(git -C ../source log -1 --format=%ae "$GITHUB_SHA")"
           {
-            echo "chore(module): reporter dans outillage un changement de develop"
+            echo "chore(module): reporter dans outillage le module de $ORIGINE"
             echo
-            echo "Outillage doit toujours porter le dernier module. Ce commit y reporte :"
+            echo "outillage doit toujours porter le dernier module. Ce commit y reporte"
+            echo "ce qui est arrivé sur $ORIGINE sans passer par elle :"
             echo
             git -C ../source log --no-merges --format='- %s' "$AVANT..$GITHUB_SHA" -- . "${exclusions[@]}" | head -30
           } > "$RUNNER_TEMP/message.txt"
           git commit --quiet -F "$RUNNER_TEMP/message.txt"
-          git push --quiet --force origin "$BRANCHE"
+          git push --quiet origin HEAD:outillage
 
           {
-            echo "### Changement du module à reporter dans outillage"
+            echo "### Module reporté dans outillage"
             echo
-            if gh pr list --base outillage --head "$BRANCHE" --state open --json number --jq '.[0].number' | grep -q .; then
-              echo "Une demande de fusion est déjà ouverte : elle vient d'être mise à jour."
-            else
-              echo "[Ouvrir la demande de fusion vers outillage]($depot/compare/outillage...$BRANCHE?expand=1)"
-            fi
+            echo "Le changement arrivé sur \`$ORIGINE\` est maintenant dans \`outillage\` (commit $(git rev-parse --short HEAD))."
           } >> "$GITHUB_STEP_SUMMARY"
