@@ -1,0 +1,10 @@
+Bonjour {firstname} {lastname},
+
+Votre commande {order_name}, d'un montant de {amount}, est réglée en trois échéances. La première a été débitée ; les suivantes le seront automatiquement sur la même carte, aux dates ci-dessous.
+
+{schedule_txt}
+Veillez à ce que votre carte reste valide et suffisamment approvisionnée à ces dates.
+
+Merci de votre confiance.
+
+{shop_name}
