@@ -16,7 +16,8 @@
 feature/xxx ──▶ outillage ──▶ develop ──▶ main
    (toi)      (module + tests)  (module)   (module)
                     │              │          │
-                    │              │          └─ version vX.Y.Z publiée
+                    │              │          ├─ version vX.Y.Z publiée
+                    │              │          └─ module reporté dans outillage si besoin
                     │              └─ release candidate vX.Y.Z-rc.N
                     └─ le module est extrait et proposé à develop
 ```
@@ -28,7 +29,11 @@ feature/xxx ──▶ outillage ──▶ develop ──▶ main
 5. **Une fois la candidate validée, ouvrir une demande de fusion de `develop` vers `main`.** GitHub vérifie en plus que le numéro de version est neuf et supérieur au précédent.
 6. **À la fusion dans `main`, la version est publiée** : l'étiquette `vX.Y.Z` est lue dans `comnpay.php`, l'archive est construite et jointe à une version GitHub.
 
-Les demandes de fusion sont toujours ouvertes par une personne. Les automatismes préparent les branches et publient ; ils ne décident pas de ce qui est fusionné.
+Les demandes de fusion vers `develop` et `main` sont toujours ouvertes et fusionnées par une personne. Les automatismes préparent les branches et publient ; ils ne décident pas de ce qui est livré.
+
+`develop` et `main` sont protégées, administrateurs compris : aucune poussée directe, et sept vérifications doivent être vertes. L'une d'elles, « Module seul », refuse toute branche qui contiendrait de l'outillage. Fusionner `outillage` directement dans `develop` est donc impossible : le module passe par `module/depuis-outillage`.
+
+`outillage` n'exige pas de demande de fusion, pour que le flux « Module vers outillage » puisse y écrire. Une poussée directe y reste donc possible. C'est `develop` qui tient lieu de filet.
 
 ### Le numéro de version
 
@@ -38,7 +43,11 @@ La première modification d'un cycle l'augmente. Tant que `develop` porte un num
 
 ### Correction urgente
 
-Une branche `hotfix/<sujet>` part de `main` et y revient par une demande de fusion, avec un numéro de version augmenté. La version est publiée comme les autres. Le correctif est ensuite reporté vers `develop` (le résumé de la publication donne le lien), puis le flux « Module vers outillage » le propose à `outillage`, qui doit toujours porter le dernier module.
+Une branche `hotfix/<sujet>` part de `main` et y revient par une demande de fusion, avec un numéro de version augmenté. La version est publiée comme les autres.
+
+Le flux « Module vers outillage » reporte alors le correctif dans `outillage`, sans intervention : elle doit toujours porter le dernier module. Il ne reporte que ce que la fusion a changé, pour ne pas défaire les fonctionnalités en cours. Si le correctif touche une ligne qu'`outillage` a déjà modifiée, il échoue et donne la commande à lancer à la main.
+
+Reste à reporter le correctif de `main` vers `develop` par une demande de fusion ; le résumé de la publication en donne le lien.
 
 ## Ce qui est de l'outillage
 
