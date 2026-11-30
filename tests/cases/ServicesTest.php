@@ -107,6 +107,63 @@ T::test('notification : en 3 fois, le montant notifié est celui de la première
     T::same('error', T::status($transaction['reference']));
 });
 
+T::test('pré-autorisation : clôture faite chez ComNpay reprise par le module', function () {
+    $transactions = new TransactionRepository();
+    $service = function (array $response) use ($transactions): CaptureService {
+        return new CaptureService((new FakeApiClient())->willReturn('findPreauthorizations', $response), $transactions, new Logger('debug', 0), 0);
+    };
+
+    $partial = comnpay_test_transaction('authorized', 38.24, 'PA');
+    $rows = FakeApiClient::rows([['fileNumber' => 'PA-EXT-1', 'amount' => 3824, 'status' => 'CLOSURE_OK', 'transactions' => [['ok' => 1, 'amount' => 2000]]]]);
+    T::same(CaptureService::SYNC_CAPTURED, $service($rows)->syncWithGateway($partial));
+    $after = $transactions->findByReference($partial['reference']);
+    T::same('paid', $after['status']);
+    T::same(20.0, (float) $after['amount'], 'le montant retenu est celui des débits, pas celui de l\'autorisation');
+    T::same(38.24, (float) $after['authorized_amount']);
+    T::same('PA-EXT-1', $after['file_number']);
+    T::same(CaptureService::SYNC_OPEN, $service($rows)->syncWithGateway($after), 'une transaction déjà payée n\'est pas retraitée');
+
+    $full = comnpay_test_transaction('authorized', 38.24, 'PA');
+    $rows = FakeApiClient::rows([['fileNumber' => 'PA-EXT-2', 'amount' => 3824, 'status' => 'CLOSURE_OK', 'transactions' => []]]);
+    T::same(CaptureService::SYNC_CAPTURED, $service($rows)->syncWithGateway($full));
+    T::same(38.24, (float) $transactions->findByReference($full['reference'])['amount'], 'sans détail des débits, le montant autorisé est retenu');
+
+    $cancelled = comnpay_test_transaction('authorized', 40.0, 'PA');
+    T::same(CaptureService::SYNC_CANCELLED, $service(FakeApiClient::rows([['fileNumber' => 'PA-EXT-3', 'status' => 'ABORT']]))->syncWithGateway($cancelled));
+    T::same('cancelled', T::status($cancelled['reference']));
+
+    $open = comnpay_test_transaction('authorized', 40.0, 'PA');
+    T::same(CaptureService::SYNC_OPEN, $service(FakeApiClient::rows([['fileNumber' => 'PA-EXT-4', 'status' => 'OPEN_OK']]))->syncWithGateway($open));
+    T::same('authorized', T::status($open['reference']), 'un dossier encore ouvert ne change rien');
+
+    T::same(CaptureService::SYNC_OPEN, $service(FakeApiClient::rows([['status' => 'CLOSURE_KO']]))->syncWithGateway($open), 'une clôture refusée laisse la pré-autorisation en attente');
+    T::same('authorized', T::status($open['reference']));
+
+    T::same(CaptureService::SYNC_UNAVAILABLE, $service(FakeApiClient::unknown())->syncWithGateway($open), 'sans réponse de ComNpay, rien ne change');
+    T::same('authorized', T::status($open['reference']));
+});
+
+T::test('pré-autorisation : la moins récemment vérifiée passe en premier', function () {
+    $transactions = new TransactionRepository();
+    $first = comnpay_test_transaction('authorized', 10.0, 'PA');
+    $second = comnpay_test_transaction('authorized', 10.0, 'PA');
+    T::age($first['reference'], 7200, 'date_upd');
+    T::age($second['reference'], 5400, 'date_upd');
+
+    $references = function (int $seconds) use ($transactions, $first, $second): array {
+        $mine = [$first['reference'], $second['reference']];
+
+        return array_values(array_filter(array_column($transactions->findAuthorized($seconds, 500), 'reference'), function ($reference) use ($mine) {
+            return in_array($reference, $mine, true);
+        }));
+    };
+    T::same([$first['reference'], $second['reference']], $references(3600));
+    T::same([$first['reference']], $references(6000), 'vérifiée trop récemment : attendra le tour suivant');
+
+    $transactions->touch((int) $first['id_comnpay_transaction']);
+    T::same([$second['reference']], $references(3600), 'une fois vérifiée, elle laisse passer les autres');
+});
+
 T::test('remboursement : accepté, partiel puis solde', function () {
     $api = (new FakeApiClient())
         ->willReturn('refund', FakeApiClient::operation(true, '200', 'Paiement accepte', '900001'))

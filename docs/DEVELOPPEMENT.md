@@ -123,7 +123,10 @@ Le réglage est ignoré en production.
 ## Types de paiement
 
 - **Débit immédiat** (par défaut).
-- **Pré-autorisation** : la carte est autorisée à la commande, qui prend l'état « Paiement autorisé, à encaisser (ComNpay) ». L'encart ComNpay de la fiche commande permet d'encaisser tout ou partie du montant, ou d'annuler.
+- **Pré-autorisation** : la carte est autorisée à la commande, qui prend l'état « Paiement autorisé, à encaisser (ComNpay) ». L'encart ComNpay de la fiche commande permet d'encaisser tout ou partie du montant, ou d'annuler. Chaque action passe par une fenêtre de confirmation qui rappelle le client, la commande et le montant.
+  - Après un encaissement partiel, le paiement de la commande est ramené au montant encaissé (`CaptureService::recordCapturedPayment`). Le total de la commande ne change pas ; le reliquat est libéré par ComNpay et ne peut plus être encaissé.
+  - Une clôture faite dans l'espace marchand ComNpay est reprise par la tâche planifiée (`CaptureService::syncWithGateway`), au plus une fois par heure et par dossier, et par le lien « Vérifier » de la liste des transactions. Le montant retenu est celui des débits du dossier (`transactions[].amount`), pas celui de l'autorisation.
+  - Une pré-autorisation ni encaissée ni annulée après le délai réglé (5 jours par défaut, 0 pour désactiver) déclenche une alerte par e-mail, une seule fois par commande. La durée de validité d'une autorisation chez ComNpay n'est pas connue du module.
 - **Paiement en 3 fois** : proposé comme moyen de paiement distinct quand le panier est dans la fourchette configurée. L'échéancier est présenté au client par ComNpay. Doit être activé sur le contrat ComNpay. ComNpay le refuse en dessous de 50 € : le module ne le propose jamais sous ce montant.
 
 ### Suivi des échéances du paiement en 3 fois
@@ -242,7 +245,8 @@ Le protocole est isolé dans `src/Gateway/` : `Signer.php` (champ `sec`), `Hoste
 | Notification d'un paiement refusé | reçue et traitée : abandon, authentification refusée, délai trop court entre deux paiements (30/11/2026) |
 | Paiement complet avec les noms de champs de la documentation | débité et rattrapé au retour du client (30/11/2026) |
 | Pré-autorisation : ouverture, rattrapage, encaissement total | vérifiés en homologation (30/11/2026) |
-| Pré-autorisation : annulation, encaissement partiel | acceptés par l'API d'homologation (30/11/2026), appelés par les services du module ; les boutons du back-office n'ont pas été cliqués |
+| Pré-autorisation : annulation, encaissement partiel | acceptés par l'API d'homologation (30/11/2026) ; encaissement partiel soumis depuis la fiche commande du back-office |
+| Pré-autorisation close dans l'espace marchand ComNpay | encaissement partiel et annulation repris par la tâche planifiée, en homologation (30/11/2026) |
 | Paiement en 3 fois | payé, notifié et rattrapé en homologation (30/11/2026) ; la notification porte le montant de la première échéance ; refus sous 50 € et pour une carte expirant trop tôt |
 | Échéancier du 3 fois | lu chez ComNpay sur un vrai dossier (30/11/2026) ; échéance refusée jamais observée en réel |
 | Remboursement d'un paiement en 3 fois | refusé au-delà du montant débité, accepté en deçà (30/11/2026) |

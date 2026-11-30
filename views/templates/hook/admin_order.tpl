@@ -52,16 +52,101 @@
           <h4 class="mt-3">{l s='Pre-authorisation' mod='comnpay'} {$transaction.reference|escape:'html':'UTF-8'}</h4>
           <p>{l s='The customer\'s card is authorised but not charged yet. Capture all or part of the amount, or cancel.' mod='comnpay'}</p>
           {if $comnpay_can_act}
-            <form method="post" action="{$comnpay_refund_action|escape:'html':'UTF-8'}" class="form-inline">
-              <input type="hidden" name="id_comnpay_transaction" value="{$transaction.id_comnpay_transaction|intval}">
-              <label class="mr-2" for="comnpay-capture-{$transaction.id_comnpay_transaction|intval}">{l s='Amount to capture' mod='comnpay'}</label>
-              <div class="input-group mr-2" style="width: 180px">
-                <input type="text" inputmode="decimal" class="form-control" id="comnpay-capture-{$transaction.id_comnpay_transaction|intval}" name="amount" value="{$transaction.amount|string_format:'%.2f'}">
-                <div class="input-group-append"><span class="input-group-text">{$transaction.currency|escape:'html':'UTF-8'}</span></div>
+            {assign var=captureId value="comnpay-capture-modal-`$transaction.id_comnpay_transaction`"}
+            {assign var=cancelId value="comnpay-cancel-modal-`$transaction.id_comnpay_transaction`"}
+            <button type="button" class="btn btn-primary mr-2" data-comnpay-preauth-open="{$captureId|escape:'html':'UTF-8'}">{l s='Capture' mod='comnpay'}</button>
+            <button type="button" class="btn btn-outline-danger" data-comnpay-preauth-open="{$cancelId|escape:'html':'UTF-8'}">{l s='Cancel the pre-authorisation' mod='comnpay'}</button>
+
+            <div class="modal fade" id="{$captureId|escape:'html':'UTF-8'}" tabindex="-1" role="dialog" aria-labelledby="{$captureId|escape:'html':'UTF-8'}-title" aria-hidden="true"
+                 data-authorized="{$transaction.amount|string_format:'%.2f'}"
+                 data-currency="{$transaction.currency|escape:'html':'UTF-8'}"
+                 data-locale="{$comnpay_locale|escape:'html':'UTF-8'}"
+                 data-customer="{$comnpay_customer.name|escape:'html':'UTF-8'}"
+                 data-label="{l s='Capture %amount% from %customer%' mod='comnpay'}"
+                 data-label-sending="{l s='Sending to ComNpay…' mod='comnpay'}"
+                 data-error-amount="{l s='Enter an amount greater than zero and no more than the authorised amount.' mod='comnpay'}">
+              <div class="modal-dialog" role="document">
+                <form class="modal-content" method="post" action="{$comnpay_refund_action|escape:'html':'UTF-8'}" novalidate>
+                  <input type="hidden" name="submitComnpayCapture" value="1">
+                  <input type="hidden" name="id_comnpay_transaction" value="{$transaction.id_comnpay_transaction|intval}">
+
+                  <div class="modal-header">
+                    <h5 class="modal-title" id="{$captureId|escape:'html':'UTF-8'}-title">{l s='Capture a pre-authorisation' mod='comnpay'}</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="{l s='Close' mod='comnpay'}"><span aria-hidden="true">&times;</span></button>
+                  </div>
+
+                  <div class="modal-body">
+                    <table class="table table-sm mb-3">
+                      <tbody>
+                        <tr><th scope="row">{l s='Customer' mod='comnpay'}</th><td><strong>{$comnpay_customer.name|escape:'html':'UTF-8'}</strong><br><span class="text-muted">{$comnpay_customer.email|escape:'html':'UTF-8'}</span></td></tr>
+                        <tr><th scope="row">{l s='Order' mod='comnpay'}</th><td>{$comnpay_order_reference|escape:'html':'UTF-8'}</td></tr>
+                        <tr><th scope="row">{l s='ComNpay transaction no.' mod='comnpay'}</th><td>{$transaction.reference|escape:'html':'UTF-8'}</td></tr>
+                        <tr><th scope="row">{l s='Authorised amount' mod='comnpay'}</th><td>{$transaction.amount|string_format:'%.2f'} {$transaction.currency|escape:'html':'UTF-8'}</td></tr>
+                        <tr><th scope="row">{l s='Released, never charged' mod='comnpay'}</th><td data-comnpay-released>--</td></tr>
+                      </tbody>
+                    </table>
+
+                    <div class="form-group mb-0">
+                      <label class="form-control-label" for="{$captureId|escape:'html':'UTF-8'}-amount">{l s='Amount to capture' mod='comnpay'}</label>
+                      <div class="input-group">
+                        <input type="text" inputmode="decimal" class="form-control" id="{$captureId|escape:'html':'UTF-8'}-amount" name="amount" value="{$transaction.amount|string_format:'%.2f'}" autocomplete="off">
+                        <div class="input-group-append"><span class="input-group-text">{$transaction.currency|escape:'html':'UTF-8'}</span></div>
+                      </div>
+                      <div class="invalid-feedback d-block" data-comnpay-error hidden></div>
+                    </div>
+
+                    <div class="alert alert-warning mt-3 mb-0" role="alert">
+                      <p class="alert-text">{l s='The customer\'s card will be charged. The part you do not capture is released and can no longer be charged. This operation cannot be undone.' mod='comnpay'}</p>
+                    </div>
+                  </div>
+
+                  <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">{l s='Cancel' mod='comnpay'}</button>
+                    <button type="submit" class="btn btn-primary" data-comnpay-submit disabled>{l s='Capture' mod='comnpay'}</button>
+                  </div>
+                </form>
               </div>
-              <button type="submit" name="submitComnpayCapture" value="1" class="btn btn-primary mr-2">{l s='Capture' mod='comnpay'}</button>
-              <button type="submit" name="submitComnpayCancel" value="1" class="btn btn-outline-danger">{l s='Cancel the pre-authorisation' mod='comnpay'}</button>
-            </form>
+            </div>
+
+            <div class="modal fade" id="{$cancelId|escape:'html':'UTF-8'}" tabindex="-1" role="dialog" aria-labelledby="{$cancelId|escape:'html':'UTF-8'}-title" aria-hidden="true"
+                 data-authorized="{$transaction.amount|string_format:'%.2f'}"
+                 data-currency="{$transaction.currency|escape:'html':'UTF-8'}"
+                 data-locale="{$comnpay_locale|escape:'html':'UTF-8'}"
+                 data-customer="{$comnpay_customer.name|escape:'html':'UTF-8'}"
+                 data-label="{l s='Cancel the pre-authorisation of %amount%' mod='comnpay'}"
+                 data-label-sending="{l s='Sending to ComNpay…' mod='comnpay'}">
+              <div class="modal-dialog" role="document">
+                <form class="modal-content" method="post" action="{$comnpay_refund_action|escape:'html':'UTF-8'}" novalidate>
+                  <input type="hidden" name="submitComnpayCancel" value="1">
+                  <input type="hidden" name="id_comnpay_transaction" value="{$transaction.id_comnpay_transaction|intval}">
+
+                  <div class="modal-header">
+                    <h5 class="modal-title" id="{$cancelId|escape:'html':'UTF-8'}-title">{l s='Cancel a pre-authorisation' mod='comnpay'}</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="{l s='Close' mod='comnpay'}"><span aria-hidden="true">&times;</span></button>
+                  </div>
+
+                  <div class="modal-body">
+                    <table class="table table-sm mb-3">
+                      <tbody>
+                        <tr><th scope="row">{l s='Customer' mod='comnpay'}</th><td><strong>{$comnpay_customer.name|escape:'html':'UTF-8'}</strong><br><span class="text-muted">{$comnpay_customer.email|escape:'html':'UTF-8'}</span></td></tr>
+                        <tr><th scope="row">{l s='Order' mod='comnpay'}</th><td>{$comnpay_order_reference|escape:'html':'UTF-8'}</td></tr>
+                        <tr><th scope="row">{l s='ComNpay transaction no.' mod='comnpay'}</th><td>{$transaction.reference|escape:'html':'UTF-8'}</td></tr>
+                        <tr><th scope="row">{l s='Authorised amount' mod='comnpay'}</th><td>{$transaction.amount|string_format:'%.2f'} {$transaction.currency|escape:'html':'UTF-8'}</td></tr>
+                      </tbody>
+                    </table>
+
+                    <div class="alert alert-warning mb-0" role="alert">
+                      <p class="alert-text">{l s='Nothing will be charged: the authorisation is released and the order is cancelled. This operation cannot be undone.' mod='comnpay'}</p>
+                    </div>
+                  </div>
+
+                  <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">{l s='Keep the pre-authorisation' mod='comnpay'}</button>
+                    <button type="submit" class="btn btn-danger" data-comnpay-submit>{l s='Cancel the pre-authorisation' mod='comnpay'}</button>
+                  </div>
+                </form>
+              </div>
+            </div>
           {else}
             <p class="text-muted">{l s='Your profile is not allowed to capture or cancel.' mod='comnpay'}</p>
           {/if}
@@ -255,6 +340,66 @@
       var number = parseFloat(String(value).replace(/\s/g, '').replace(',', '.'));
       return isNaN(number) ? 0 : Math.round(number * 100) / 100;
     }
+
+    // Encaissement et annulation d'une pré-autorisation : même principe que le remboursement,
+    // le bouton de validation reprend le montant, et rien ne part au premier clic.
+    document.querySelectorAll('[data-comnpay-preauth-open]').forEach(function (opener) {
+      var modal = document.getElementById(opener.getAttribute('data-comnpay-preauth-open'));
+      var form = modal.querySelector('form');
+      var amount = form.querySelector('[name="amount"]');
+      var submit = form.querySelector('[data-comnpay-submit]');
+      var error = form.querySelector('[data-comnpay-error]');
+      var released = form.querySelector('[data-comnpay-released]');
+      var authorized = parseFloat(modal.dataset.authorized);
+      var defaultLabel = submit.textContent;
+      var sent = false;
+
+      function money(value) {
+        try {
+          return new Intl.NumberFormat(modal.dataset.locale, { style: 'currency', currency: modal.dataset.currency }).format(value);
+        } catch (e) {
+          return value.toFixed(2) + ' ' + modal.dataset.currency;
+        }
+      }
+
+      function refresh() {
+        // La fenêtre d'annulation n'a pas de champ de montant : elle porte sur toute l'autorisation.
+        var value = amount ? parseAmount(amount.value) : authorized;
+        var amountOk = value > 0 && value <= authorized + 0.001;
+
+        if (amount) {
+          error.hidden = amountOk || amount.value.trim() === '';
+          error.textContent = modal.dataset.errorAmount;
+          amount.classList.toggle('is-invalid', !error.hidden);
+          released.textContent = amountOk ? money(Math.max(0, authorized - value)) : '--';
+        }
+        submit.textContent = amountOk
+          ? modal.dataset.label.replace('%amount%', money(value)).replace('%customer%', modal.dataset.customer)
+          : defaultLabel;
+        submit.disabled = sent || !amountOk;
+      }
+
+      if (amount) {
+        amount.addEventListener('input', refresh);
+        amount.addEventListener('change', refresh);
+      }
+
+      form.addEventListener('submit', function (event) {
+        if (sent || submit.disabled) {
+          event.preventDefault();
+          return;
+        }
+        sent = true;
+        submit.disabled = true;
+        submit.textContent = modal.dataset.labelSending;
+      });
+
+      opener.addEventListener('click', function () {
+        document.body.appendChild(modal);
+        refresh();
+        window.$(modal).modal('show');
+      });
+    });
 
     document.querySelectorAll('[data-comnpay-refund-open]').forEach(function (opener) {
       var modal = document.getElementById(opener.getAttribute('data-comnpay-refund-open'));

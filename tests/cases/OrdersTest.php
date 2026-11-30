@@ -157,6 +157,30 @@ T::test('[commande] pré-autorisation : la commande porte le montant réellement
     T::same([[$total], $total, $total], $payments((int) $full['id_order']), 'encaissement total : paiement du montant de la commande');
 });
 
+T::test('[commande] pré-autorisation close chez ComNpay : la commande suit', function () use ($module) {
+    $settings = $module->settings();
+    $authorize = function () use ($module): array {
+        $transaction = comnpay_test_cart_transaction(Settings::TYPE_PREAUTHORIZATION);
+        $module->ipnProcessor()->process($module->gateway()->buildNotification(Settings::ENV_HOMOLOGATION, $transaction['reference'], (float) $transaction['amount'], true));
+
+        return $module->transactions()->findByReference($transaction['reference']);
+    };
+    $service = function (array $row) use ($settings): CaptureService {
+        return new CaptureService((new FakeApiClient())->willReturn('findPreauthorizations', FakeApiClient::rows([$row])), new TransactionRepository(), new Logger('debug', 0), $settings->paidStateId());
+    };
+
+    $captured = $authorize();
+    T::same(CaptureService::SYNC_CAPTURED, $service(['fileNumber' => 'PA-EXT', 'status' => 'CLOSURE_OK', 'transactions' => [['ok' => 1, 'amount' => 1000]]])->syncWithGateway($captured));
+    $order = new Order((int) $captured['id_order']);
+    T::same($settings->paidStateId(), (int) $order->current_state, 'commande passée à l\'état payé');
+    T::same(10.0, round((float) $order->total_paid_real, 2), 'la commande porte le montant encaissé chez ComNpay');
+    T::same([10.0], array_map(function ($payment) { return round((float) $payment->amount, 2); }, $order->getOrderPayments()));
+
+    $cancelled = $authorize();
+    T::same(CaptureService::SYNC_CANCELLED, $service(['fileNumber' => 'PA-EXT', 'status' => 'ABORT'])->syncWithGateway($cancelled));
+    T::same((int) Configuration::get('PS_OS_CANCELED'), comnpay_test_order_state((int) $cancelled['id_order']), 'commande annulée');
+});
+
 T::test('[commande] remboursement total : la commande passe à l\'état remboursé', function () use ($module) {
     $settings = $module->settings();
     $transaction = comnpay_test_cart_transaction();
