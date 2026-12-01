@@ -73,6 +73,7 @@ final class CaptureService
      */
     public function syncWithGateway(array $transaction): string
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         if ($transaction['status'] !== TransactionRepository::STATUS_AUTHORIZED) {
             return self::SYNC_OPEN;
         }
@@ -163,6 +164,7 @@ final class CaptureService
      */
     public function capture(array $transaction, float $amount, int $idEmployee): array
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         $amount = round($amount, 2);
         $authorized = round((float) $transaction['amount'], 2);
 
@@ -194,6 +196,7 @@ final class CaptureService
      */
     public function cancel(array $transaction, int $idEmployee): array
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         if ($transaction['status'] !== TransactionRepository::STATUS_AUTHORIZED) {
             return [false, 'Seule une pré-autorisation acceptée peut être annulée.'];
         }

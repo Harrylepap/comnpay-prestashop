@@ -161,6 +161,7 @@ final class ReconciliationService
      */
     public function reconcile(array $transaction): string
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         $reference = (string) $transaction['reference'];
         $id = (int) $transaction['id_comnpay_transaction'];
         $environment = (string) $transaction['environment'];
