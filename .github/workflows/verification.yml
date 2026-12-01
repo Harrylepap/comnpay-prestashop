@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.1', '8.2', '8.3']
+        php: ['8.1', '8.2', '8.3', '8.4']
     steps:
       - uses: actions/checkout@v4
 
@@ -43,9 +43,20 @@ jobs:
           exit $status
 
   tests:
-    name: Tests dans une boutique PrestaShop
+    # Le nom de la vérification sur PrestaShop 8 ne change pas : la protection des branches l'exige.
+    name: ${{ matrix.nom }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: Tests dans une boutique PrestaShop
+            prestashop: 8.2-apache
+          - nom: Tests dans une boutique PrestaShop 9
+            prestashop: 9.0-apache
+    env:
+      PS_VERSION: ${{ matrix.prestashop }}
     steps:
       - uses: actions/checkout@v4
 
