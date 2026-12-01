@@ -298,3 +298,4 @@ $_MODULE['<{comnpay}prestashop>admin_order_7424d16858676a348775f33f4ee9a9fc'] = 
 $_MODULE['<{comnpay}prestashop>admin_order_abdfe26b1998b7c0e54bd05e98f8a32b'] = 'Annuler une pré-autorisation';
 $_MODULE['<{comnpay}prestashop>admin_order_5943285982275d56cbd927ccd94ead07'] = 'Rien ne sera débité : l\'autorisation est libérée et la commande est annulée. Cette opération est irréversible.';
 $_MODULE['<{comnpay}prestashop>admin_order_eda2878f4bde452d4ec7c5adad0ca4d4'] = 'Conserver la pré-autorisation';
+$_MODULE['<{comnpay}prestashop>comnpay_494022362cf92635546cfed7cf58927c'] = 'ComNpay n\'encaisse qu\'en euros. Aucune devise active de cette boutique n\'est l\'euro : le moyen de paiement n\'est pas proposé aux clients.';

@@ -191,6 +191,28 @@ T::test('écrans d\'administration : la traduction ne dépend pas de la version 
     }
 });
 
+T::test('devise : seul l\'euro est accepté', function () {
+    T::ok(Settings::supportsCurrencyIso('EUR'));
+    T::ok(Settings::supportsCurrencyIso(' eur '), 'casse et espaces ignorés');
+    T::ok(!Settings::supportsCurrencyIso('USD'));
+    T::ok(!Settings::supportsCurrencyIso('GBP'));
+    T::ok(!Settings::supportsCurrencyIso('CHF'));
+    T::ok(!Settings::supportsCurrencyIso(''));
+});
+
+T::test('multiboutique : sans effet sur une boutique unique', function () {
+    if (Shop::isFeatureActive()) {
+        return;
+    }
+    $context = Shop::getContext();
+    $idShop = (int) Context::getContext()->shop->id;
+    Settings::enterShop(1);
+    Settings::enterShop(999);
+    Settings::enterShop(0);
+    T::same($context, Shop::getContext(), 'le contexte de boutique ne change pas');
+    T::same($idShop, (int) Context::getContext()->shop->id);
+});
+
 T::test('simulation IPN : uniquement en homologation', function () {
     $settings = new Settings();
 

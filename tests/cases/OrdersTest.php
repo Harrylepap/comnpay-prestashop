@@ -75,6 +75,47 @@ function comnpay_test_order_state(int $idOrder): int
     return (int) Db::getInstance()->getValue('SELECT `current_state` FROM `' . _DB_PREFIX_ . 'orders` WHERE `id_order` = ' . $idOrder, false);
 }
 
+T::test('[commande] devise : un panier qui n\'est pas en euros ne peut pas être payé par ComNpay', function () use ($module) {
+    $cart = comnpay_test_cart();
+    T::same('EUR', (new Currency((int) $cart->id_currency))->iso_code, 'la boutique de test est en euros');
+    T::ok($module->supportsCurrency($cart), 'panier en euros accepté');
+
+    // Un dollar autorisé pour le module dans PrestaShop : seul le contrôle du module doit l'écarter.
+    $idDollar = (int) Currency::getIdByIsoCode('USD');
+    $created = null;
+    if (!$idDollar) {
+        $created = new Currency();
+        $created->iso_code = 'USD';
+        $created->numeric_iso_code = '840';
+        $created->precision = 2;
+        $created->conversion_rate = 1.1;
+        $created->active = 1;
+        $created->name = array_fill_keys(Language::getIDs(false), 'Dollar');
+        $created->symbol = array_fill_keys(Language::getIDs(false), '$');
+        $created->add();
+        $idDollar = (int) $created->id;
+    }
+    Db::getInstance()->insert('module_currency', ['id_module' => (int) $module->id, 'id_shop' => 1, 'id_currency' => $idDollar], false, true, Db::INSERT_IGNORE);
+
+    try {
+        T::ok($idDollar > 0, 'devise de test disponible');
+        $allowed = array_column((array) $module->getCurrency($idDollar), 'id_currency');
+        T::ok(in_array($idDollar, array_map('intval', $allowed), true), 'le dollar est bien autorisé pour le module côté PrestaShop');
+
+        $cart->id_currency = $idDollar;
+        T::ok(!$module->supportsCurrency($cart), 'panier en dollars refusé');
+        T::same([], $module->hookPaymentOptions(['cart' => $cart]), 'aucun moyen de paiement ComNpay proposé');
+
+        $cart->id_currency = 0;
+        T::ok(!$module->supportsCurrency($cart), 'panier sans devise refusé');
+    } finally {
+        Db::getInstance()->delete('module_currency', '`id_module` = ' . (int) $module->id . ' AND `id_currency` = ' . (int) $idDollar . ($created ? '' : ' AND 0'));
+        if ($created) {
+            $created->delete();
+        }
+    }
+});
+
 T::test('[commande] notification acceptée : commande créée une seule fois', function () use ($module) {
     $transaction = comnpay_test_cart_transaction();
     $reference = $transaction['reference'];
