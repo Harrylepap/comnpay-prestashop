@@ -59,7 +59,7 @@ class Comnpay extends PaymentModule
     {
         $this->name = 'comnpay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.7.5';
+        $this->version = '0.7.6';
         $this->author = 'Afone Paiement';
         $this->need_instance = 0;
         $this->bootstrap = true;
