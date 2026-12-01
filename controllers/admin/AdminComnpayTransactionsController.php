@@ -2,6 +2,7 @@
 
 use Afone\Comnpay\Config\Settings;
 use Afone\Comnpay\Repository\TransactionRepository;
+use Afone\Comnpay\Service\CaptureService;
 use Afone\Comnpay\Service\ReconciliationService;
 
 if (!defined('_PS_VERSION_')) {
@@ -204,11 +205,14 @@ class AdminComnpayTransactionsController extends ModuleAdminController
             return false;
         }
 
-        $outcome = $this->module->reconciliation()->reconcile($transaction);
+        // Une pré-autorisation en attente a pu être encaissée ou annulée dans l'espace marchand ComNpay.
+        $outcome = $transaction['status'] === 'authorized'
+            ? $this->module->captureService()->syncWithGateway($transaction)
+            : $this->module->reconciliation()->reconcile($transaction);
         $after = $this->module->transactions()->find($id);
         $message = sprintf('%s : %s', $transaction['reference'], $this->outcomeLabel($outcome, (string) $after['status']));
 
-        if ($outcome === ReconciliationService::OUTCOME_UNAVAILABLE || $outcome === ReconciliationService::OUTCOME_MISMATCH) {
+        if (in_array($outcome, [ReconciliationService::OUTCOME_UNAVAILABLE, ReconciliationService::OUTCOME_MISMATCH, CaptureService::SYNC_UNAVAILABLE], true)) {
             $this->errors[] = $message;
         } else {
             $this->confirmations[] = $message;
@@ -244,7 +248,16 @@ class AdminComnpayTransactionsController extends ModuleAdminController
             case ReconciliationService::OUTCOME_MISMATCH:
                 return $this->l('payment found with a different amount, to be handled manually');
             case ReconciliationService::OUTCOME_UNAVAILABLE:
+            case CaptureService::SYNC_UNAVAILABLE:
                 return $this->l('ComNpay did not answer');
+            case CaptureService::SYNC_CAPTURED:
+                return $this->l('pre-authorisation captured at ComNpay, order updated');
+            case CaptureService::SYNC_CANCELLED:
+                return $this->l('pre-authorisation cancelled at ComNpay, order cancelled');
+            case CaptureService::SYNC_OPEN:
+                return $this->l('pre-authorisation still waiting to be captured');
+            case 'preauth_alerts':
+                return $this->l('alert sent for a pre-authorisation waiting too long');
             default:
                 return sprintf($this->l('nothing to do (status %s), refunds and schedule checked'), $status);
         }

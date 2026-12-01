@@ -59,7 +59,7 @@ class Comnpay extends PaymentModule
     {
         $this->name = 'comnpay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.7.4';
+        $this->version = '0.7.5';
         $this->author = 'Afone Paiement';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -342,7 +342,55 @@ class Comnpay extends PaymentModule
             $counts['installments'] = $installments;
         }
 
+        // Pré-autorisations closes dans l'espace marchand ComNpay : au plus une vérification par heure
+        // et par dossier, sauf vérification demandée à la main.
+        $capture = $this->captureService();
+        foreach ($this->transactions()->findAuthorized($minAgeSeconds > 0 ? 3600 : 0, $limit) as $transaction) {
+            $outcome = $capture->syncWithGateway($transaction);
+            if ($outcome === CaptureService::SYNC_CAPTURED || $outcome === CaptureService::SYNC_CANCELLED) {
+                $counts[$outcome] = ($counts[$outcome] ?? 0) + 1;
+            }
+        }
+
+        $alerts = $this->alertStalePreauthorizations($limit);
+        if ($alerts > 0) {
+            $counts['preauth_alerts'] = $alerts;
+        }
+
         return $counts;
+    }
+
+    /**
+     * Signale au commerçant les pré-autorisations qui attendent depuis trop longtemps : une
+     * autorisation expire, et la carte ne peut alors plus être débitée. Une alerte par commande.
+     *
+     * @return int nombre d'alertes envoyées
+     */
+    public function alertStalePreauthorizations(int $limit = 50): int
+    {
+        $days = $this->settings()->preauthorizationAlertDays();
+        if ($days <= 0) {
+            return 0;
+        }
+
+        $sent = 0;
+        $notifier = $this->notifier();
+        $capture = $this->captureService();
+        foreach ($this->transactions()->findAuthorizedOlderThan($days * 86400, $limit) as $transaction) {
+            if ($notifier->alreadyAlerted('preauthorization_pending', $transaction)) {
+                continue;
+            }
+            // Dernière vérification avant d'alerter : le dossier a pu être clos chez ComNpay entre-temps.
+            if ($capture->syncWithGateway($transaction) !== CaptureService::SYNC_OPEN) {
+                continue;
+            }
+            $age = (int) floor((time() - (int) strtotime((string) $transaction['date_add'])) / 86400);
+            if ($notifier->alertMerchant('preauthorization_pending', $transaction, ['detail' => $age])) {
+                ++$sent;
+            }
+        }
+
+        return $sent;
     }
 
     /**
@@ -666,6 +714,11 @@ class Comnpay extends PaymentModule
             $errors[] = $this->l('Invalid alert address.');
         }
 
+        $preauthAlertDays = trim((string) Tools::getValue(Settings::KEY_PREAUTH_ALERT_DAYS));
+        if (!ctype_digit($preauthAlertDays) || (int) $preauthAlertDays > 60) {
+            $errors[] = $this->l('The delay before the pre-authorisation alert must be a number of days between 0 and 60.');
+        }
+
         $captureMode = (string) Tools::getValue(Settings::KEY_CAPTURE_MODE);
         if (!in_array($captureMode, [Settings::TYPE_DEBIT, Settings::TYPE_PREAUTHORIZATION], true)) {
             $errors[] = $this->l('Invalid capture mode.');
@@ -680,6 +733,7 @@ class Comnpay extends PaymentModule
         Configuration::updateValue(Settings::KEY_OS_THREE_TIMES, $threeTimesState);
         Configuration::updateValue(Settings::KEY_CAPTURE_MODE, $captureMode);
         Configuration::updateValue(Settings::KEY_ALERT_EMAIL, $alertEmail);
+        Configuration::updateValue(Settings::KEY_PREAUTH_ALERT_DAYS, (int) $preauthAlertDays);
         Configuration::updateValue(Settings::KEY_ALERTS_ENABLED, (int) (bool) Tools::getValue(Settings::KEY_ALERTS_ENABLED));
         Configuration::updateValue(Settings::KEY_CUSTOMER_EMAILS, (int) (bool) Tools::getValue(Settings::KEY_CUSTOMER_EMAILS));
         Configuration::updateValue(Settings::KEY_P3F_ENABLED, (int) (bool) Tools::getValue(Settings::KEY_P3F_ENABLED));
@@ -874,6 +928,14 @@ class Comnpay extends PaymentModule
                     ],
                     [
                         'type' => 'text',
+                        'label' => $this->l('Alert for an uncaptured pre-authorisation after'),
+                        'name' => Settings::KEY_PREAUTH_ALERT_DAYS,
+                        'class' => 'fixed-width-md',
+                        'suffix' => $this->l('days'),
+                        'desc' => $this->l('A pre-authorisation expires after a few days: beyond that, the card can no longer be charged. An e-mail alert is sent once for each order still waiting after this delay. 0 = no alert. Requires the scheduled task and the e-mail alerts.'),
+                    ],
+                    [
+                        'type' => 'text',
                         'label' => $this->l('Ceiling per refund'),
                         'name' => Settings::KEY_REFUND_MAX,
                         'class' => 'fixed-width-md',
@@ -932,7 +994,7 @@ class Comnpay extends PaymentModule
                         'type' => 'text',
                         'label' => $this->l('Public notification URL (IPN)'),
                         'name' => Settings::KEY_IPN_PUBLIC_URL,
-                        'desc' => $this->l('Test environment only, ignored in production. To be filled in when ComNpay cannot reach the domain of this shop, for example on a local machine opened through a tunnel: https://example.trycloudflare.com. The module then gives this address to ComNpay for its notifications. The domain must also be authorised in your ComNpay merchant area. Leave empty otherwise.'),
+                        'desc' => $this->l('Test environment only, ignored in production. To be filled in when ComNpay cannot reach the domain of this shop, for example on a local machine opened through a tunnel: https://example.trycloudflare.com. The module then gives this address to ComNpay for its notifications. Leave empty otherwise.'),
                     ],
                 ],
                 'submit' => ['title' => $this->l('Save')],
