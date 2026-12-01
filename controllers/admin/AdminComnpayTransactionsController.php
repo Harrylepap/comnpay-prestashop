@@ -1,4 +1,17 @@
 <?php
+/**
+ * ComNpay pour PrestaShop
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Academic Free License version 3.0
+ * that is bundled with this package in the file LICENSE.
+ * It is also available at https://opensource.org/licenses/AFL-3.0
+ *
+ * @author    Bako Harry Rakotondratompo
+ * @copyright 2026 Bako Harry Rakotondratompo
+ * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
+ */
 
 use Afone\Comnpay\Config\Settings;
 use Afone\Comnpay\Repository\TransactionRepository;
@@ -17,6 +30,27 @@ class AdminComnpayTransactionsController extends ModuleAdminController
 {
     /** @var Comnpay */
     public $module;
+
+    /**
+     * Traduit un texte de cet écran.
+     *
+     * PrestaShop 9 a retiré la méthode l() des contrôleurs d'administration. Celle-ci la rétablit
+     * pour les deux versions, en lisant les traductions du module comme le faisait PrestaShop 8.
+     *
+     * @param string $string
+     * @param string|null $class
+     * @param bool $addslashes
+     * @param bool $htmlentities
+     *
+     * @return string
+     */
+    protected function l($string, $class = null, $addslashes = false, $htmlentities = true)
+    {
+        $module = $this->module ?: Module::getInstanceByName('comnpay');
+        $translated = Translate::getModuleTranslation($module, $string, strtolower(static::class), null, false, null, true, (bool) $htmlentities);
+
+        return $addslashes ? addslashes($translated) : $translated;
+    }
 
     public function __construct()
     {
