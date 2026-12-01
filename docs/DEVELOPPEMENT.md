@@ -255,4 +255,11 @@ Le protocole est isolé dans `src/Gateway/` : `Signer.php` (champ `sec`), `Hoste
 ## Pas fait
 
 - **Paiement en un clic (alias) et abonnement.** L'API de débit par alias demande la saisie du cryptogramme sur le site marchand et son usage est soumis à validation par ComNpay. L'abonnement suppose une notion de produit récurrent que PrestaShop n'a pas en standard.
-- **Multiboutique, plusieurs devises, PrestaShop 9** : jamais testés.
+- **Multiboutique, plusieurs devises** : jamais testés.
+- **PrestaShop 1.7** : non pris en charge. Le module demande PrestaShop 8 et PHP 8.1.
+
+PrestaShop 9 est pris en charge depuis la version 0.7.6 : la suite de tests y passe (9.0.3, PHP 8.4), et un paiement, une notification et un remboursement y ont été faits en homologation (01/12/2026). Pour lancer une seconde boutique en PrestaShop 9 à côté de la première :
+
+```bash
+PS_VERSION=9.0-apache PS_PORT=8090 DB_PORT=3317 MAILPIT_PORT=8035 PS_DOMAIN=localhost:8090 docker compose -p comnpay-ps9 up -d db prestashop
+```

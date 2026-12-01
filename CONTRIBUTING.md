@@ -23,7 +23,7 @@ feature/xxx ──▶ outillage ──▶ develop ──▶ main
 ```
 
 1. **Créer une branche `feature/<sujet>` depuis `outillage`.** Le code et les tests qui le vérifient se modifient ensemble, dans les mêmes commits.
-2. **Ouvrir une demande de fusion vers `outillage`.** GitHub vérifie la syntaxe sous PHP 8.1, 8.2 et 8.3, lance la suite de tests dans une boutique neuve et contrôle le contenu de l'archive.
+2. **Ouvrir une demande de fusion vers `outillage`.** GitHub vérifie la syntaxe sous PHP 8.1 à 8.4, lance la suite de tests dans une boutique PrestaShop 8 puis dans une boutique PrestaShop 9, et contrôle le contenu de l'archive.
 3. **À la fusion, le module est extrait.** Le flux « Module vers develop » copie le module, sans l'outillage, sur la branche `module/depuis-outillage`. Son résumé donne le lien pour **ouvrir la demande de fusion vers `develop`**. Les mêmes vérifications s'y appliquent.
 4. **À la fusion dans `develop`, une release candidate est publiée** : la pré-version `vX.Y.Z-rc.N`, avec son `comnpay.zip`. C'est ce fichier que l'on installe sur une boutique de test pour valider.
 5. **Une fois la candidate validée, ouvrir une demande de fusion de `develop` vers `main`.** GitHub vérifie en plus que le numéro de version est neuf et supérieur au précédent, sauf si seule la documentation a changé.

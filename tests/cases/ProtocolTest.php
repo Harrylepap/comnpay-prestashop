@@ -1,4 +1,17 @@
 <?php
+/**
+ * ComNpay pour PrestaShop
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Academic Free License version 3.0
+ * that is bundled with this package in the file LICENSE.
+ * It is also available at https://opensource.org/licenses/AFL-3.0
+ *
+ * @author    Bako Harry Rakotondratompo
+ * @copyright 2026 Bako Harry Rakotondratompo
+ * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
+ */
 
 use Afone\Comnpay\Config\Settings;
 use Afone\Comnpay\Gateway\HostedPage;
@@ -162,6 +175,20 @@ T::test('adresse publique de notification : saisie, et homologation uniquement',
         T::same('', $settings->ipnPublicBaseUrl(), 'une valeur invalide en base est ignorée');
         T::same($shopUrl, $module->ipnUrl());
     });
+});
+
+T::test('écrans d\'administration : la traduction ne dépend pas de la version de PrestaShop', function () {
+    // PrestaShop 9 a retiré l() des contrôleurs d'administration : ceux du module doivent porter la leur.
+    foreach (['Transactions', 'Logs', 'Dashboard'] as $screen) {
+        $class = 'AdminComnpay' . $screen . 'Controller';
+        $file = dirname(__DIR__, 2) . '/controllers/admin/' . $class . '.php';
+        require_once $file;
+        if (strpos((string) file_get_contents($file), '$this->l(') === false) {
+            continue;
+        }
+        T::ok(method_exists($class, 'l'), $class . ' appelle l() sans la définir');
+        T::same($class, (new ReflectionMethod($class, 'l'))->getDeclaringClass()->getName(), $class . ' doit définir sa propre méthode l()');
+    }
 });
 
 T::test('simulation IPN : uniquement en homologation', function () {
