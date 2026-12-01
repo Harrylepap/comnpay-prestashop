@@ -110,6 +110,9 @@ final class IpnProcessor
             return [404, 'unknown transaction'];
         }
 
+        // La clé qui vérifie la signature est celle de la boutique de la transaction.
+        Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
+
         if (!$this->gateway->verifyNotification($payload, (string) $transaction['environment'])) {
             $this->logger->warning(self::CHANNEL, 'Signature invalide, notification rejetée', [], $reference);
 
@@ -258,7 +261,9 @@ final class IpnProcessor
             ['transaction_id' => (string) $transaction['reference']],
             (int) $cart->id_currency,
             false,
-            $customer->secure_key
+            $customer->secure_key,
+            // La commande appartient à la boutique du panier, quelle que soit celle qui traite le paiement.
+            new \Shop((int) $cart->id_shop)
         );
 
         $idOrder = (int) $this->module->currentOrder;

@@ -72,7 +72,7 @@ class Comnpay extends PaymentModule
     {
         $this->name = 'comnpay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.7.6';
+        $this->version = '0.7.7';
         $this->author = 'Bako Harry Rakotondratompo';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -631,6 +631,11 @@ class Comnpay extends PaymentModule
             ));
         }
 
+        $euro = new Currency((int) Currency::getIdByIsoCode(Settings::CURRENCY));
+        if (!Validate::isLoadedObject($euro) || !$euro->active || $euro->deleted) {
+            $output .= $this->displayWarning($this->l('ComNpay only takes payments in euros. No active currency of this shop is the euro: the payment method is not offered to customers.'));
+        }
+
         if ($settings->simulatesIpn($settings->environment())) {
             $output .= $this->displayWarning($this->l('Notification (IPN) simulation is on: in the test environment, orders are validated when the customer returns, without confirmation from ComNpay.'));
         }
@@ -1098,8 +1103,17 @@ class Comnpay extends PaymentModule
             : ['name' => '', 'email' => ''];
     }
 
-    private function supportsCurrency(Cart $cart): bool
+    /**
+     * Le panier peut-il être payé par ComNpay ? Il doit être en euros, seule devise que ComNpay
+     * encaisse, et cette devise doit être autorisée pour le module dans PrestaShop.
+     */
+    public function supportsCurrency(Cart $cart): bool
     {
+        $cartCurrency = new Currency((int) $cart->id_currency);
+        if (!Validate::isLoadedObject($cartCurrency) || !Settings::supportsCurrencyIso((string) $cartCurrency->iso_code)) {
+            return false;
+        }
+
         $currencies = $this->getCurrency((int) $cart->id_currency);
         if (!is_array($currencies)) {
             return false;

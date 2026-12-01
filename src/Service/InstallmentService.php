@@ -123,6 +123,7 @@ final class InstallmentService
      */
     public function sync(array $transaction): array
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         $result = ['synced' => false, 'failed' => 0, 'changed' => 0];
         if ($transaction['type'] !== Settings::TYPE_THREE_TIMES || $transaction['status'] !== TransactionRepository::STATUS_PAID) {
             return $result;

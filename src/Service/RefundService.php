@@ -149,6 +149,7 @@ final class RefundService
      */
     public function refund(array $transaction, float $amount, int $idEmployee, string $requestKey, string $reason, string $comment = ''): array
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         $comment = trim($comment);
         if (!isset(self::REASONS[$reason]) && $reason !== self::REASON_ORDER_SLIP) {
             return [false, 'Le motif du remboursement est obligatoire.'];
@@ -233,6 +234,7 @@ final class RefundService
      */
     public function resolveUnknown(array $transaction, int $idRefund, bool $done, int $idEmployee): bool
     {
+        \Afone\Comnpay\Config\Settings::enterShop((int) ($transaction['id_shop'] ?? 0));
         $resolved = $this->refunds->resolve(
             $idRefund,
             $done ? RefundRepository::STATUS_SUCCESS : RefundRepository::STATUS_FAILED,

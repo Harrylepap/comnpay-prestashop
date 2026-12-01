@@ -255,7 +255,15 @@ Le protocole est isolé dans `src/Gateway/` : `Signer.php` (champ `sec`), `Hoste
 ## Pas fait
 
 - **Paiement en un clic (alias) et abonnement.** L'API de débit par alias demande la saisie du cryptogramme sur le site marchand et son usage est soumis à validation par ComNpay. L'abonnement suppose une notion de produit récurrent que PrestaShop n'a pas en standard.
-- **Multiboutique, plusieurs devises** : jamais testés.
+- **Autres devises que l'euro** : ComNpay n'encaisse qu'en euros. Le module ne se propose pas pour un panier dans une autre devise, même si elle est cochée pour lui dans PrestaShop (`Comnpay::supportsCurrency`, `Settings::CURRENCY`).
+
+### Multiboutique
+
+Chaque boutique peut avoir son terminal et sa clé : les réglages se saisissent dans le contexte de la boutique voulue, comme pour tout module. Une transaction garde la boutique où elle est née (`comnpay_transaction.id_shop`), et chaque traitement se place d'abord dans cette boutique (`Settings::enterShop`) : la tâche planifiée et le back-office tournent souvent dans une autre, et liraient sinon les identifiants de la mauvaise.
+
+Vérifié sur PrestaShop 9 avec deux boutiques aux terminaux différents (01/12/2026) : notification reçue sur l'adresse de la seconde boutique, puis notification d'une boutique traitée depuis l'autre ; la commande est créée dans la bonne boutique et une signature faite avec la clé de l'autre boutique est rejetée. Avant la version 0.7.7, c'était l'inverse.
+
+Non vérifié : le tunnel de commande d'une seconde boutique dans un navigateur, et un groupe de boutiques partageant les commandes. Les écrans Tableau de bord, Transactions et Journaux montrent toutes les boutiques, sans filtre.
 - **PrestaShop 1.7** : non pris en charge. Le module demande PrestaShop 8 et PHP 8.1.
 
 PrestaShop 9 est pris en charge depuis la version 0.7.6 : la suite de tests y passe (9.0.3, PHP 8.4), et un paiement, une notification et un remboursement y ont été faits en homologation (01/12/2026). Pour lancer une seconde boutique en PrestaShop 9 à côté de la première :

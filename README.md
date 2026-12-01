@@ -12,7 +12,7 @@ Vos clients paient sur la page sécurisée de ComNpay ; vous suivez, encaissez e
 
 ## Installation
 
-Prérequis : PrestaShop 8 ou 9, PHP 8.1 à 8.4, un contrat ComNpay.
+Prérequis : PrestaShop 8 ou 9, PHP 8.1 à 8.4, un contrat ComNpay. Paiements en euros uniquement.
 
 1. Téléchargez **`comnpay.zip`** depuis la [dernière version](../../releases/latest).
 2. Dans le back-office, ouvrez **Modules → Gestionnaire de modules → Installer un module** et déposez le fichier.

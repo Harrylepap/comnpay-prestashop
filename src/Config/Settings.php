@@ -75,6 +75,41 @@ final class Settings
     public const TYPE_THREE_TIMES = 'P3F';
 
     /**
+     * Place PrestaShop dans la boutique d'une transaction avant de la traiter.
+     *
+     * En multiboutique, chaque boutique peut avoir son terminal et sa clé. Or une transaction
+     * n'est pas toujours traitée depuis sa boutique : la tâche planifiée et le back-office
+     * tournent dans une autre, ou dans « toutes les boutiques ». Sans ce changement de contexte,
+     * les identifiants lus seraient ceux de la mauvaise boutique.
+     *
+     * Sans effet sur une boutique unique.
+     */
+    public static function enterShop(int $idShop): void
+    {
+        if ($idShop <= 0 || !\Shop::isFeatureActive()) {
+            return;
+        }
+        if (\Shop::getContext() === \Shop::CONTEXT_SHOP && (int) \Shop::getContextShopID() === $idShop) {
+            return;
+        }
+
+        $shop = new \Shop($idShop);
+        if (!\Validate::isLoadedObject($shop)) {
+            return;
+        }
+        \Shop::setContext(\Shop::CONTEXT_SHOP, $idShop);
+        \Context::getContext()->shop = $shop;
+    }
+
+    /** ComNpay n'encaisse qu'en euros : le module ne se propose pour aucune autre devise. */
+    public const CURRENCY = 'EUR';
+
+    public static function supportsCurrencyIso(string $isoCode): bool
+    {
+        return strtoupper(trim($isoCode)) === self::CURRENCY;
+    }
+
+    /**
      * Montant en dessous duquel ComNpay refuse un paiement en 3 fois (« Montant invalide »).
      * Constaté sur la page d'homologation le 30/11/2026 : refus à 49,99 €, accepté à 50,00 €.
      */

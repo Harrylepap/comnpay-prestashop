@@ -46,6 +46,7 @@ class ComnpayRedirectModuleFrontController extends ModuleFrontController
             || !$cart->id_address_invoice
             || !$cart->nbProducts()
             || !$this->isPaymentOptionAvailable()
+            || !$this->module->supportsCurrency($cart)
         ) {
             Tools::redirect($this->context->link->getPageLink('order', true));
         }
